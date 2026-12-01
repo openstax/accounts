@@ -25,6 +25,10 @@
   // a valid-looking prefix. See `goToNextStep`.
   var SAME_ORIGIN_PATH = /^\/(?!\/)[\w\-./?=&%~+#]*$/;
 
+  // Matches the alphanumeric ids SheerID issues (24 hex characters today).
+  // Anything else is dropped rather than put in a URL.
+  var VERIFICATION_ID = /^[0-9A-Za-z]{8,64}$/;
+
   // Origin alone is not enough: any other window or sibling frame on
   // services.sheerid.com shares it. Only our own iframe's window may drive us.
   function fromOurFrame(event) {
@@ -83,7 +87,7 @@
   // program shared by every environment, so it cannot send dev, staging and
   // production to their own step 4. Driving it from the hook keeps it right
   // everywhere and needs no dashboard change.
-  function goToNextStep() {
+  function goToNextStep(verificationId) {
     var path = frame.getAttribute('data-sheerid-success-path');
     if (!path) { return; }
 
@@ -98,7 +102,16 @@
     var safePath = SAME_ORIGIN_PATH.exec(path);
     if (!safePath) { return; }
 
-    window.location.assign(safePath[0]);
+    var target = safePath[0];
+
+    // Step 4 attaches the verification to the signed-in user from this param.
+    // Without it an educator who changed the prefilled email in the form could
+    // not be matched by the webhook.
+    if (typeof verificationId === 'string' && VERIFICATION_ID.test(verificationId)) {
+      target += (target.indexOf('?') === -1 ? '?' : '&') + 'verificationid=' + verificationId;
+    }
+
+    window.location.assign(target);
   }
 
   // ON_VERIFICATION_READY is the form telling us it will accept input; prefill
@@ -116,7 +129,7 @@
     if (action.hook.name === 'ON_VERIFICATION_READY') {
       sendViewModel();
     } else if (action.hook.name === 'ON_VERIFICATION_SUCCESS') {
-      goToNextStep();
+      goToNextStep(action.hook.data && action.hook.data.verificationId);
     }
   });
 })();
