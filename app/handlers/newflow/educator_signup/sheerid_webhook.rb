@@ -86,7 +86,7 @@ module Newflow
             user: user,
             event_data: { verification_id: verification_id }
           )
-        elsif user.sheerid_verification_id != verification_id
+        else
           SecurityLog.create!(
             event_type: :sheerid_conflicting_verification_id,
             user: user,

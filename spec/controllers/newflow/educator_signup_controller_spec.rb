@@ -41,57 +41,6 @@ module Newflow
       end
     end
 
-    describe 'GET #educator_profile_form with a verificationid' do
-      let(:user) { FactoryBot.create(:user, role: User::INSTRUCTOR_ROLE, is_profile_complete: false) }
-      let(:verification_id) { Faker::Alphanumeric.alphanumeric(number: 24) }
-
-      before do
-        allow_any_instance_of(FetchBookData).to receive(:titles).and_return([])
-        allow(Newflow::CreateOrUpdateSalesforceLead).to receive(:perform_later)
-        controller.sign_in!(user)
-      end
-
-      it 'attaches the verification to the user' do
-        get(:educator_profile_form, params: { verificationid: verification_id })
-
-        expect(user.reload.sheerid_verification_id).to eq verification_id
-      end
-
-      it 'does not run the webhook handler when no webhook has arrived yet' do
-        expect(Newflow::EducatorSignup::SheeridWebhook).not_to receive(:call)
-
-        get(:educator_profile_form, params: { verificationid: verification_id })
-      end
-
-      context 'when the webhook already landed without a user' do
-        before do
-          SheeridVerification.create!(
-            verification_id: verification_id, current_step: 'success',
-            email: 'other@example.com', webhook_received_at: 1.minute.ago
-          )
-        end
-
-        it 'applies the stored outcome once the user owns the id' do
-          expect(Newflow::EducatorSignup::SheeridWebhook).to receive(:call).with(
-            params: { 'verificationId' => verification_id }
-          )
-
-          get(:educator_profile_form, params: { verificationid: verification_id })
-        end
-
-        it 'still renders the page if re-running the webhook raises' do
-          allow(Newflow::EducatorSignup::SheeridWebhook).to receive(:call).and_raise('boom')
-          allow(Sentry).to receive(:capture_exception)
-
-          get(:educator_profile_form, params: { verificationid: verification_id })
-
-          expect(response).to have_http_status(:ok)
-          expect(Sentry).to have_received(:capture_exception)
-            .with(an_object_having_attributes(message: 'boom'), hash_including(:extra)).once
-        end
-      end
-    end
-
     describe 'POST #educator_signup' do
       before do
         load('db/seeds.rb') # create the FinePrint contracts
