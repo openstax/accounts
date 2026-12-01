@@ -40,7 +40,7 @@
               data-sheerid-origin="<%= @sheerid_origin %>"
               data-sheerid-first-name="<%= current_user.first_name %>"
               data-sheerid-last-name="<%= current_user.last_name %>"
-              data-sheerid-email="<%= current_user.email_addresses.first&.value %>"
+              data-sheerid-email="<%= sheerid_prefill_email(current_user) %>"
               data-sheerid-success-path="<%= educator_profile_form_path %>"
               <%# SheerID's own installer delegates camera, microphone,
                   geolocation and clipboard. Document upload needs the camera,
