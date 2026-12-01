@@ -107,8 +107,9 @@
     // Step 4 attaches the verification to the signed-in user from this param.
     // Without it an educator who changed the prefilled email in the form could
     // not be matched by the webhook.
-    if (typeof verificationId === 'string' && VERIFICATION_ID.test(verificationId)) {
-      target += (target.indexOf('?') === -1 ? '?' : '&') + 'verificationid=' + verificationId;
+    var safeId = typeof verificationId === 'string' ? VERIFICATION_ID.exec(verificationId) : null;
+    if (safeId) {
+      target += (target.indexOf('?') === -1 ? '?' : '&') + 'verificationid=' + safeId[0];
     }
 
     window.location.assign(target);

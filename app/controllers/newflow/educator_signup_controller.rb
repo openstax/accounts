@@ -236,7 +236,7 @@ module Newflow
         # Persist a placeholder row -- the webhook fills in the real details
         # later, but the admin panel and user-resolution-by-verification-id
         # need a row to exist as soon as we know the id.
-        SheeridVerification.find_or_create_by!(
+        verification = SheeridVerification.find_or_create_by!(
           verification_id: sheerid_provided_verification_id_param
         ) do |verification|
           verification.current_step = 'pending'
@@ -251,7 +251,19 @@ module Newflow
           user: current_user,
           event_data: { verification_id: sheerid_provided_verification_id_param }
         )
+
+        reconcile_sheerid_outcome(verification)
       end
+    end
+
+    # A webhook that landed before this redirect found no user to apply to and
+    # only recorded the row. Now that the user owns the id, run it again.
+    def reconcile_sheerid_outcome(verification)
+      return if verification.webhook_received_at.blank?
+
+      EducatorSignup::SheeridWebhook.call(params: { 'verificationId' => verification.verification_id })
+    rescue StandardError => e
+      Sentry.capture_exception(e, extra: { verification_id: verification.verification_id })
     end
   end
 end
