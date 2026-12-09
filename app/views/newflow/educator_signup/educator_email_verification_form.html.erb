@@ -1,18 +1,19 @@
 <%
-    page_header = I18n.t(
-        :"login_signup_form.confirmation_page_header",
-        first_name: @first_name
-    )
+    page_header = I18n.t(:"login_signup_form.check_your_email_header")
 
     current_step = I18n.t(
-        :"login_signup_form.step_counter",
+        :"login_signup_form.step_counter_with_label",
         current_step: 2,
-        total_steps: @total_steps
+        total_steps: @total_steps,
+        label: I18n.t(:"login_signup_form.step_label_verify_email")
     )
 
     form_description = I18n.t(
-        :"login_signup_form.educator_email_verification_form_decription",
-        email: @email
+        :"login_signup_form.verify_email_sub_description",
+        email: @email,
+        edit_link: link_to(
+            I18n.t(:"login_signup_form.verify_email_edit_link"), educator_change_signup_email_form_path
+        )
     ).html_safe
 
     help_message = I18n.t(
@@ -28,6 +29,7 @@
             header: page_header,
             current_step: current_step,
             form_description: form_description,
+            progress_percent: 50,
             help_message: help_message,
             submit_to_path: educator_verify_pin_path,
             resend_path: educator_resend_signup_email_path,
