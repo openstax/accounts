@@ -59,6 +59,29 @@ RSpec.describe Salesforce::AdoptionSync do
     end
   end
 
+  describe 'the Sentry cron monitor' do
+    it 'sends a monitor_config matching the cron:day schedule, so Sentry can create the monitor' do
+      client = double('restforce client')
+      allow(client).to receive(:query).and_return(
+        Restforce::Collection.new({ 'records' => [], 'totalSize' => 0 }, client)
+      )
+      allow(Sentry).to receive(:capture_check_in).and_return('the-check-in-id')
+
+      described_class.new(logger: Logger.new(nil), client: client).call
+
+      expect(Sentry).to have_received(:capture_check_in).with(
+        described_class::CHECK_IN_SLUG,
+        :in_progress,
+        monitor_config: an_object_having_attributes(
+          schedule: an_object_having_attributes(value: '30 8 * * *')
+        )
+      )
+      expect(Sentry).to have_received(:capture_check_in).with(
+        described_class::CHECK_IN_SLUG, :ok, check_in_id: 'the-check-in-id'
+      )
+    end
+  end
+
   describe '#apply_relationships' do
     let(:school) { FactoryBot.create(:school, salesforce_id: '001SCHOOL') }
     let(:user)   { FactoryBot.create(:user, salesforce_contact_id: '003CONTACT') }

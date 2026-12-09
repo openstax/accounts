@@ -1,5 +1,12 @@
 module Salesforce
   class AdoptionSync
+    CHECK_IN_SLUG = 'salesforce-adoption-sync'.freeze
+    # Keep in sync with the `cron:day` schedule in config/schedule.rb (2:30 AM CST). This is
+    # the sixth step of cron:day, so the margin covers the steps that run before it.
+    MONITOR_CONFIG = Sentry::Cron::MonitorConfig.from_crontab(
+      '30 8 * * *', checkin_margin: 60, max_runtime: 120, timezone: 'UTC'
+    )
+
     FIELDS = %w[
       Id
       Name
@@ -93,7 +100,7 @@ module Salesforce
     end
 
     def call
-      check_in_id = Sentry.capture_check_in('salesforce-adoption-sync', :in_progress)
+      check_in_id = Sentry.capture_check_in(CHECK_IN_SLUG, :in_progress, monitor_config: MONITOR_CONFIG)
       log("Starting Adoption sync#{' (dry run)' if dry_run?}")
 
       fetch_batches do |batch|
@@ -102,12 +109,12 @@ module Salesforce
       end
 
       log("Finished Adoption sync scanned=#{@stats[:scanned]} upserted=#{@stats[:upserted]} created=#{@stats[:created]} updated=#{@stats[:updated]} school_mapped=#{@stats[:school_mapped]} user_mapped=#{@stats[:user_mapped]} book_mapped=#{@stats[:book_mapped]} errors=#{@errors.count}")
-      Sentry.capture_check_in('salesforce-adoption-sync', :ok, check_in_id: check_in_id)
+      Sentry.capture_check_in(CHECK_IN_SLUG, :ok, check_in_id: check_in_id)
 
       { stats: @stats.dup, errors: @errors }
     rescue StandardError => e
       Sentry.capture_exception(e)
-      Sentry.capture_check_in('salesforce-adoption-sync', :error, check_in_id: check_in_id) if check_in_id
+      Sentry.capture_check_in(CHECK_IN_SLUG, :error, check_in_id: check_in_id) if check_in_id
       raise
     end
 
