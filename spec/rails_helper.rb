@@ -114,6 +114,20 @@ else
   Capybara.asset_host = "#{CAPYBARA_PROTOCOL}://#{CAPYBARA_HOST}:#{CAPYBARA_PORT}"
 end
 
+# Capybara 3.40's Chrome reset calls Storage.clearDataForOrigin with origin '*', which
+# Chrome 158 rejects as "not a valid URL", failing every JS example at teardown.
+# Clear all cookies instead; local storage is already cleared by Capybara beforehand.
+module ChromeWildcardOriginClear
+  def execute_cdp(cmd, **params)
+    if cmd == 'Storage.clearDataForOrigin' && params[:origin] == '*'
+      super('Network.clearBrowserCookies')
+    else
+      super
+    end
+  end
+end
+Capybara::Selenium::Driver::ChromeDriver.prepend(ChromeWildcardOriginClear)
+
 # Defined outside the branches above: the before(:each) hook below references it for
 # every example, so leaving it in the non-docker branch made every example raise
 # NameError under docker.

@@ -134,6 +134,8 @@ class SecurityLog < ApplicationRecord
     salesforce_lead_status_synced
     faculty_status_repaired
     salesforce_record_unlinked
+    signup_email_resent
+    signup_email_changed
     educator_used_current_email_for_sheerid
     self_learner_signed_up
     self_learner_sign_up_failed
