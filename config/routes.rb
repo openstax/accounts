@@ -83,11 +83,9 @@ Rails.application.routes.draw do
 
     get 'i/signup/learner/email_verification_form', action: :learner_email_verification_form, as: :learner_email_verification_form
     post 'i/signup/learner/change_signup_email', action: :learner_change_signup_email, as: :learner_change_signup_email
-    get 'i/signup/learner/email_verification_form_updated_email',
-      action: :learner_email_verification_form_updated_email,
-      as: :learner_email_verification_form_updated_email
     get 'i/signup/learner/change_signup_email_form', action: :learner_change_signup_email_form, as: :learner_change_signup_email_form
     post 'i/signup/learner/verify_email_by_pin', action: :learner_verify_email_by_pin, as: :learner_verify_pin
+    post 'i/signup/learner/resend_email', action: :learner_resend_signup_email, as: :learner_resend_signup_email
 
     get 'i/learner/welcome', action: :learner_welcome, as: :learner_welcome
   end
@@ -135,10 +133,8 @@ Rails.application.routes.draw do
 
     # Step 2
     get 'i/signup/staff/email_verification_form', action: :staff_email_verification_form, as: :staff_email_verification_form
-    get 'i/signup/staff/email_verification_form_updated_email',
-      action: :staff_email_verification_form_updated_email,
-      as: :staff_email_verification_form_updated_email
     post 'i/signup/staff/verify_email_by_pin', action: :staff_verify_email_by_pin, as: :staff_verify_pin
+    post 'i/signup/staff/resend_email', action: :staff_resend_signup_email, as: :staff_resend_signup_email
 
     # Step 3 - "Tell us about your work" (no SheerID step for staff)
     get 'i/signup/staff/details', action: :staff_details_form, as: :staff_details_form

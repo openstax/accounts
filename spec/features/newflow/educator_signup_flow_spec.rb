@@ -131,7 +131,7 @@ module Newflow
     context 'when the PIN email does not arrive' do
       it 'resends the same PIN from the PIN screen, and accepts it typed with a space' do
         visit(newflow_signup_path)
-        click_on(I18n.t(:"login_signup_form.educator"))
+        click_on(I18n.t(:"login_signup_form.join_as_educator_title"))
 
         fill_in 'signup_first_name', with: first_name
         fill_in 'signup_last_name', with: last_name

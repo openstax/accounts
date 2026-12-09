@@ -10,8 +10,8 @@ module Newflow
         learner_change_signup_email_form
         learner_change_signup_email
         learner_email_verification_form
-        learner_email_verification_form_updated_email
         learner_verify_email_by_pin
+        learner_resend_signup_email
       ]
     )
     before_action(:newflow_authenticate_user!, only: :learner_welcome)
@@ -45,7 +45,7 @@ module Newflow
     end
 
     def learner_change_signup_email_form
-      @email = unverified_user.email_addresses.first.value
+      @email = unverified_email_address.value
     end
 
     def learner_change_signup_email
@@ -53,32 +53,32 @@ module Newflow
         handle_with(
           ChangeSignupEmail,
           user: unverified_user,
+          email_address: unverified_email_address,
           success: lambda {
-            redirect_to learner_email_verification_form_updated_email_path
+            after_signup_email_change(
+              verification_form_path: learner_email_verification_form_path,
+              resend_posthog_event: 'self_learner_resent_signup_email'
+            )
           },
           failure: lambda {
-            @email = unverified_user.email_addresses.first.value
+            @email = unverified_email_address.value
             render :learner_change_signup_email_form
           }
         )
       else
-        @email = unverified_user.email_addresses.first.value
+        @email = unverified_email_address.value
         render :learner_change_signup_email_form
       end
     end
 
     def learner_email_verification_form
-      @email = unverified_user.email_addresses.first.value
-    end
-
-    def learner_email_verification_form_updated_email
-      @email = unverified_user.email_addresses.first.value
+      @email = unverified_email_address.value
     end
 
     def learner_verify_email_by_pin
       handle_with(
         LearnerSignup::VerifyEmailByPin,
-        email_address: unverified_user.email_addresses.first,
+        email_address: unverified_email_address,
         success: lambda {
           clear_signup_state
           user = @handler_result.outputs.user
@@ -88,10 +88,21 @@ module Newflow
           redirect_to(learner_welcome_path)
         },
         failure: lambda {
-          @email = unverified_user.email_addresses.first.value
+          @email = unverified_email_address.value
           security_log(:self_learner_verify_email_failed, email: @email)
+          log_posthog(unverified_user, 'self_learner_verified_email_failed', {
+            role: unverified_user.role,
+            reason: pin_failure_reason(@handler_result.errors)
+          })
           render(:learner_email_verification_form)
         }
+      )
+    end
+
+    def learner_resend_signup_email
+      resend_signup_email(
+        verification_form_path: learner_email_verification_form_path,
+        posthog_event: 'self_learner_resent_signup_email'
       )
     end
 

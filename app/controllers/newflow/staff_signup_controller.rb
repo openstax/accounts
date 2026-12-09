@@ -12,8 +12,8 @@ module Newflow
         staff_change_signup_email_form
         staff_change_signup_email
         staff_email_verification_form
-        staff_email_verification_form_updated_email
         staff_verify_email_by_pin
+        staff_resend_signup_email
       ]
     )
     before_action(:newflow_authenticate_user!, only: %i[staff_details_form staff_complete_profile])
@@ -54,7 +54,7 @@ module Newflow
     end
 
     def staff_change_signup_email_form
-      @email = unverified_user.email_addresses.first.value
+      @email = unverified_email_address.value
       @total_steps = 3
     end
 
@@ -63,16 +63,20 @@ module Newflow
         handle_with(
           ChangeSignupEmail,
           user: unverified_user,
+          email_address: unverified_email_address,
           success: lambda {
-            redirect_to(staff_email_verification_form_updated_email_path)
+            after_signup_email_change(
+              verification_form_path: staff_email_verification_form_path,
+              resend_posthog_event: 'staff_resent_signup_email'
+            )
           },
           failure: lambda {
-            @email = unverified_user.email_addresses.first.value
+            @email = unverified_email_address.value
             render :staff_change_signup_email_form
           }
         )
       else
-        @email = unverified_user.email_addresses.first.value
+        @email = unverified_email_address.value
         render :staff_change_signup_email_form
       end
     end
@@ -80,20 +84,15 @@ module Newflow
     def staff_email_verification_form
       @total_steps = 3
       @first_name = unverified_user.first_name
-      @email = unverified_user.email_addresses.first.value
-    end
-
-    def staff_email_verification_form_updated_email
-      @total_steps = 3
-      @email = unverified_user.email_addresses.first.value
+      @email = unverified_email_address.value
     end
 
     def staff_verify_email_by_pin
       handle_with(
         EducatorSignup::VerifyEmailByPin,
-        email_address: unverified_user.email_addresses.first,
+        email_address: unverified_email_address,
         success: lambda {
-          @email = unverified_user.email_addresses.first.value
+          @email = unverified_email_address.value
           clear_unverified_user
           sign_in!(@handler_result.outputs.user)
           security_log(:staff_verified_email, email: @email)
@@ -103,11 +102,21 @@ module Newflow
         failure: lambda {
           @total_steps = 3
           @first_name = unverified_user.first_name
-          @email = unverified_user.email_addresses.first.value
+          @email = unverified_email_address.value
           security_log(:staff_verify_email_failed, email: @email)
-          log_posthog(unverified_user, 'staff_verified_email_failed')
+          log_posthog(unverified_user, 'staff_verified_email_failed', {
+            role: unverified_user.role,
+            reason: pin_failure_reason(@handler_result.errors)
+          })
           render(:staff_email_verification_form)
         }
+      )
+    end
+
+    def staff_resend_signup_email
+      resend_signup_email(
+        verification_form_path: staff_email_verification_form_path,
+        posthog_event: 'staff_resent_signup_email'
       )
     end
 
