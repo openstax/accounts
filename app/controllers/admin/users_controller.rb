@@ -41,7 +41,12 @@ module Admin
             format.html { redirect_to edit_admin_user_path(@user),
                           notice: 'User profile was successfully updated.' }
           else
-            format.html { render action: "edit" }
+            # The steps before the failed one have already written to the database.
+            format.html do
+              flash.delete(:notice)
+              render action: "edit"
+              raise ActiveRecord::Rollback
+            end
           end
         end
       end
@@ -84,6 +89,7 @@ module Admin
       result = AddEmailToUser.call(params[:user][:email_address], @user)
       return true unless result.errors.any?
       flash[:alert] = "Failed to add new email address: #{result.errors.collect(&:translate)}"
+      false
     end
 
     def change_user_password
@@ -93,6 +99,7 @@ module Admin
       @user.identity.password_confirmation = params[:user][:password]
       return true if @user.identity.save
       flash[:alert] = "Failed to change password: #{@user.identity.errors.full_messages}"
+      false
     end
 
     def change_salesforce_contact
