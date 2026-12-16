@@ -36,6 +36,59 @@ describe Admin::UsersController, type: :controller do
     end
   end
 
+  describe 'PUT #update when a step fails' do
+    render_views
+
+    def expect_edit_page_with(message)
+      expect(response).to have_http_status(:ok)
+      expect(response).to render_template(:edit)
+      expect(CGI.unescapeHTML(response.body)).to include(message)
+    end
+
+    it 'shows why an email address with no mail domain was rejected' do
+      allow(EmailDomainMxValidator).to receive(:check).and_return(false)
+
+      put :update, params: {
+        id: user.id, user: { first_name: 'Malik', email_address: 'malik@no-mail.example' }
+      }
+
+      expect_edit_page_with 'malik@no-mail.example is not a valid email address'
+      expect(user.reload.first_name).not_to eq 'Malik'
+      expect(user.email_addresses).to be_empty
+    end
+
+    it 'shows that an email address already belongs to another account' do
+      FactoryBot.create :email_address, value: 'taken@example.org'
+
+      put :update, params: { id: user.id, user: { email_address: 'taken@example.org' } }
+
+      expect_edit_page_with 'Value has already been taken'
+      expect(user.reload.email_addresses).to be_empty
+    end
+
+    it 'does not keep a new password when the email address is rejected' do
+      allow(EmailDomainMxValidator).to receive(:check).and_return(false)
+
+      put :update, params: {
+        id: user.id, user: { password: 'si4eeSai', email_address: 'malik@no-mail.example' }
+      }
+
+      expect_edit_page_with 'Failed to add new email address'
+      expect(user.identity.reload.authenticate('si4eeSai')).to be_falsey
+    end
+
+    it 'saves nothing when the password is rejected' do
+      put :update, params: {
+        id: user.id,
+        user: { first_name: 'Malik', password: 'short', email_address: 'malik@example.org' }
+      }
+
+      expect_edit_page_with 'Failed to change password'
+      expect(user.reload.first_name).not_to eq 'Malik'
+      expect(user.email_addresses).to be_empty
+    end
+  end
+
   describe 'PUT #update self-reported school' do
     it 'links a picked school and stores its canonical name' do
       other_user = FactoryBot.create :user, school: nil, self_reported_school: nil
