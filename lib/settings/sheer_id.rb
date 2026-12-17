@@ -5,9 +5,9 @@ module Settings
     # that every visitor's browser loads, so it belongs in the repo where it is
     # reviewable. Override per environment to point at a different program.
     #
-    # This default is a development/test program, so production refuses to fall
+    # This default is a development/test program, so the live site refuses to fall
     # back to it: a deploy without `SHEERID_PROGRAM_ID` would otherwise send real
-    # educators through test verification.
+    # educators through test verification. QA and staging may use it.
     DEFAULT_PROGRAM_ID = '6a7c5eb82050c35ab0e1f676'.freeze
 
     # A program verification URL is the one that speaks the iframe protocol our
@@ -21,7 +21,7 @@ module Settings
       def program_id
         configured = ENV['SHEERID_PROGRAM_ID'].presence
         return configured if configured
-        raise 'SHEERID_PROGRAM_ID must be set in production' if Rails.env.production?
+        raise 'SHEERID_PROGRAM_ID must be set on the live site' if live_site?
 
         DEFAULT_PROGRAM_ID
       end
@@ -32,6 +32,14 @@ module Settings
 
       def verification_url
         "#{origin}/verify/#{program_id}/"
+      end
+
+      private
+
+      # QA and staging also run with RAILS_ENV=production, so the environment name
+      # tells them apart. A production deploy with no name counts as live.
+      def live_site?
+        Rails.env.production? && [nil, 'production'].include?(Rails.application.secrets.environment_name.presence)
       end
 
     end
