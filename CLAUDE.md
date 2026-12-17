@@ -77,9 +77,18 @@ Both signup escape hatches — "Verify another way" (the manual CS path) and "Sw
 ### SheerID instructor verification (step 3)
 The step-3 iframe loads a **program verification URL** built by
 `Settings::SheerId` (`https://services.sheerid.com/verify/<programId>/`). The
-program id is not a secret -- it ships in the iframe URL -- so it is a
-checked-in constant with a `SHEERID_PROGRAM_ID` env override, not a row in the
-admin settings store. The old admin-editable `sheer_id_base_url` field is gone.
+program id is not a secret -- it ships in the iframe URL -- so the default is a
+checked-in constant (`DEFAULT_PROGRAM_ID`, a TEST MODE program) with a
+`SHEERID_PROGRAM_ID` env override, not a row in the admin settings store. The old
+admin-editable `sheer_id_base_url` field is gone.
+
+**The live site must set `SHEERID_PROGRAM_ID`.** `Settings::SheerId.program_id`
+raises there rather than send real educators through the test program, and step 3
+returns a 500 until it is set. "Live" means `Rails.env.production?` with
+`secrets.environment_name` (`ENV_NAME`) of `production`, `prod` or blank; QA and
+staging also run as `RAILS_ENV=production` but fall back to the default. A
+production deploy with no `ENV_NAME` counts as live, so a missing name fails
+closed.
 
 **The frame sizes itself.** SheerID posts `updateHeight` messages and
 `newflow/sheerid_iframe.js` applies them, clearing the CSS `min-height` floor as
@@ -105,6 +114,14 @@ we reimplemented.
 ignores prefill query params, so name and email are passed as `data-sheerid-*`
 attributes and sent via `setViewModel` on `ON_VERIFICATION_READY`. Do not put
 them back in the URL: it leaked the user's email to a third party for nothing.
+
+**Step 4 attaches the verification id; it never applies the outcome.** The
+success hook submits a hidden GET form to step 4 with `verificationid`, so
+`store_sheerid_verification_for_user` can tie the attempt to the signed-in user
+even when the educator changed the email inside SheerID's form. The id comes from
+the query string and nothing proves it belongs to that user, so applying the
+stored outcome would let one account claim another educator's approval. An
+educator the webhook couldn't match reaches the CX queue at step 4 instead.
 
 **Don't assert on copy inside the frame.** Headings, button labels, the
 "can't find your school" hints and whether Country comes preselected are all

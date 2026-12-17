@@ -36,10 +36,14 @@ module Settings
 
       private
 
+      # Names bit-deployment treats as the live environment.
+      LIVE_ENVIRONMENT_NAMES = [nil, 'production', 'prod'].freeze
+
       # QA and staging also run with RAILS_ENV=production, so the environment name
       # tells them apart. A production deploy with no name counts as live.
       def live_site?
-        Rails.env.production? && [nil, 'production'].include?(Rails.application.secrets.environment_name.presence)
+        Rails.env.production? &&
+          LIVE_ENVIRONMENT_NAMES.include?(Rails.application.secrets.environment_name.presence)
       end
 
     end

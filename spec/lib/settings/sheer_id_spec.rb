@@ -36,6 +36,14 @@ describe Settings::SheerId, type: :lib do
       expect { described_class.program_id }.to raise_error(/SHEERID_PROGRAM_ID must be set/)
     end
 
+    it 'treats both production and prod as the live site' do
+      %w[production prod].each do |name|
+        stub_deployment(rails_env: 'production', environment_name: name)
+
+        expect { described_class.program_id }.to raise_error(/SHEERID_PROGRAM_ID must be set/)
+      end
+    end
+
     it 'treats a production deploy with no environment name as the live site' do
       [nil, ''].each do |name|
         stub_deployment(rails_env: 'production', environment_name: name)
