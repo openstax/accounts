@@ -91,13 +91,13 @@ feature 'SheerID iframe messaging', js: true do
   describe 'prefill' do
     before { record_posts_to_frame }
 
-    it 'sends the name and verified email to SheerID when the form is ready' do
+    it 'sends the focus styles, then the name and verified email, when the form is ready' do
       receive_message(hook('ON_VERIFICATION_READY'))
 
-      post = posts_to_frame.first
-      expect(post['targetOrigin']).to eq origin
-      expect(post['message']['action']).to eq 'setViewModel'
-      expect(post['message']['viewModel']['email']).to eq email_value
+      posts = posts_to_frame
+      expect(posts.map { |post| post['targetOrigin'] }.uniq).to eq [origin]
+      expect(posts.map { |post| post['message']['action'] }).to eq %w[setOptions setViewModel]
+      expect(posts.last['message']['viewModel']['email']).to eq email_value
     end
 
     it 'sends nothing for a hook carrying another uid' do
