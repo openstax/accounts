@@ -262,6 +262,24 @@ RSpec.describe OXPosthog, type: :lib do
       end
     end
 
+    context 'session id' do
+      it 'passes a $session_id from extra_props through to the event' do
+        described_class.log(user, 'signed_up', '$session_id': 'abc')
+
+        expect(posthog_client).to have_received(:capture).with(
+          hash_including(properties: hash_including('$session_id': 'abc'))
+        )
+      end
+
+      it 'sends none when the caller has no browser request' do
+        described_class.log(user, 'signed_up')
+
+        expect(posthog_client).to have_received(:capture) do |attrs|
+          expect(attrs[:properties]).not_to have_key(:'$session_id')
+        end
+      end
+    end
+
     context 'guard clauses' do
       it 'returns early for nil user' do
         described_class.log(nil, 'signed_up')
@@ -307,6 +325,14 @@ RSpec.describe OXPosthog, type: :lib do
         hash_including(
           properties: hash_including(reason: 'cannot_find_user', '$process_person_profile': false)
         )
+      )
+    end
+
+    it 'passes a $session_id from extra_props through to the event' do
+      described_class.log_anonymous('anon-123', 'user_login_failed', '$session_id': 'abc')
+
+      expect(posthog_client).to have_received(:capture).with(
+        hash_including(properties: hash_including('$session_id': 'abc', '$process_person_profile': false))
       )
     end
 
@@ -373,6 +399,62 @@ RSpec.describe OXPosthog, type: :lib do
       expect(Sentry).to receive(:capture_exception).with(error)
 
       described_class.identify_school(school)
+    end
+  end
+
+  describe 'with the real PostHog client' do
+    let(:session_id) { '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b' }
+    let(:errors) { [] }
+    let(:real_client) do
+      PostHog::Client.new(
+        api_key: 'phc_test_key',
+        host: 'https://us.i.posthog.com',
+        sync_mode: true,
+        on_error: proc { |status, msg| errors << [status, msg] },
+      )
+    end
+    let(:sent_events) { [] }
+
+    before do
+      allow(described_class).to receive(:posthog).and_return(real_client)
+      allow_any_instance_of(PostHog::Transport).to receive(:send_request) do |_transport, _api_key, batch|
+        sent_events.concat(JSON.parse(JSON.generate(batch: batch))['batch'])
+        [200, '{}']
+      end
+    end
+
+    after { real_client.shutdown }
+
+    it 'delivers a user event with $session_id, groups and $set' do
+      described_class.log(user, 'signed_up', '$session_id': session_id)
+
+      event = sent_events.find { |e| e['event'] == 'signed_up' }
+      expect(errors).to be_empty
+      expect(event['distinct_id']).to eq(user.uuid)
+      expect(event['properties']).to include('$session_id' => session_id, '$geoip_disable' => true, '$groups' => { 'school' => school.id.to_s })
+      expect(event['properties']['$set']).to include('role' => 'instructor')
+      expect(sent_events.map { |e| e['event'] }).to include('$groupidentify')
+    end
+
+    it 'delivers an anonymous event with $session_id and no person processing' do
+      described_class.log_anonymous('anon-123', 'user_login_failed', '$session_id': session_id)
+
+      event = sent_events.find { |e| e['event'] == 'user_login_failed' }
+      expect(errors).to be_empty
+      expect(event['distinct_id']).to eq('anon-123')
+      expect(event['properties']).to include('$session_id' => session_id, '$process_person_profile' => false)
+    end
+
+    it 'builds the memoized client with the options the app passes' do
+      allow(described_class).to receive(:posthog).and_call_original
+      allow(Rails.env).to receive(:test?).and_return(true)
+      described_class.instance_variable_set(:@posthog, nil)
+
+      client = described_class.posthog
+      expect(client.capture(distinct_id: 'x', event: 'e', properties: { '$session_id': session_id })).to be(true)
+      expect(client.queued_messages).to eq(1)
+    ensure
+      described_class.instance_variable_set(:@posthog, nil)
     end
   end
 end

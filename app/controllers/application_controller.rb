@@ -43,35 +43,61 @@ class ApplicationController < ActionController::Base
 
   # client_app (the OAuth app that sent the user here, from the session) rides
   # along on every event so funnels can be segmented by originating product.
-  # An explicit extra_props[:client_app] wins.
+  # $session_id ties the event to the visit it came from. Explicit extra_props
+  # values win over both.
   def log_posthog(user, event, extra_props = {})
-    OXPosthog.log(user, event, { client_app: get_client_app&.name }.compact.merge(extra_props))
+    OXPosthog.log(user, event, posthog_browser_props.merge(extra_props))
   end
 
   # Capture an event when there is no resolved user (e.g. a failed login or
   # password reset for an unknown email), keyed on the browser's anonymous
   # posthog-js distinct_id so these attempts are finally visible in PostHog.
   def log_posthog_anonymous(event, extra_props = {})
-    OXPosthog.log_anonymous(posthog_anonymous_distinct_id, event, extra_props)
+    OXPosthog.log_anonymous(posthog_anonymous_distinct_id, event, posthog_session_props.merge(extra_props))
   end
 
-  # posthog-js stores its distinct_id in a cookie named "ph_<api_key>_posthog"
-  # whose value is a JSON blob. Pull the id out so a server-side event lines up
-  # with the same anonymous person as the browser's client-side events.
+  POSTHOG_SESSION_IDLE_MS = 30.minutes.in_milliseconds
+  POSTHOG_SESSION_MAX_MS = 24.hours.in_milliseconds
+  POSTHOG_SESSION_ID_REGEX = /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i
+
+  def posthog_browser_props
+    { client_app: get_client_app&.name }.compact.merge(posthog_session_props)
+  end
+
+  def posthog_session_props
+    { '$session_id': posthog_session_id }.compact
+  end
+
   def posthog_anonymous_distinct_id
-    cookie_name = "ph_#{Rails.application.secrets.posthog_project_api_key}_posthog"
-    raw = cookies[cookie_name]
-    return if raw.blank?
-
-    # The cookie is client-controlled: anything that parses (`null`, `[]`, `"x"`)
-    # must not blow up the request it is decorating.
-    parsed = JSON.parse(raw)
-    return unless parsed.is_a?(Hash)
-
-    distinct_id = parsed['distinct_id']
+    distinct_id = posthog_cookie['distinct_id']
     distinct_id if distinct_id.is_a?(String) && distinct_id.present?
-  rescue JSON::ParserError
-    nil
+  end
+
+  # posthog-js keeps `$sesid` as [last activity ms, session id, session start ms].
+  # Only a live session is returned: PostHog ends one after 30 idle minutes or
+  # 24 hours in total, and a server event sent after that would not join it.
+  def posthog_session_id
+    return unless analytics_consent?
+
+    last_activity, session_id, started_at = posthog_cookie['$sesid']
+    return unless session_id.is_a?(String) && session_id.match?(POSTHOG_SESSION_ID_REGEX)
+    return unless [last_activity, started_at].all? { |ms| ms.is_a?(Numeric) && ms.to_f.finite? }
+
+    now = Time.current.to_f * 1000
+    session_id if now - last_activity <= POSTHOG_SESSION_IDLE_MS && now - started_at <= POSTHOG_SESSION_MAX_MS
+  end
+
+  # posthog-js stores its state in a cookie named "ph_<api_key>_posthog" whose
+  # value is a JSON blob. The cookie is client-controlled: anything that parses
+  # (`null`, `[]`, `"x"`) or does not must not blow up the request it decorates.
+  def posthog_cookie
+    @posthog_cookie ||= begin
+      raw = cookies["ph_#{Rails.application.secrets.posthog_project_api_key}_posthog"]
+      parsed = raw.is_a?(String) && raw.valid_encoding? && raw.present? ? JSON.parse(raw) : nil
+      parsed.is_a?(Hash) ? parsed : {}
+    rescue JSON::ParserError, EncodingError
+      {}
+    end
   end
 
   respond_to :html
