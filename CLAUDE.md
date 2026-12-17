@@ -72,7 +72,61 @@ Switching *away* from educator resets every column the educator flow wrote (the 
 
 `rejected_faculty` (not `no_faculty_info`) is deliberate: **student role + a Salesforce lead + `rejected_faculty`** is this codebase's existing marker for "came through the educator funnel, isn't faculty". `UpdateUserLeadInfo` already excludes that exact triple from the nightly resync, and `UpdateUserContactInfo` refuses to downgrade `rejected_faculty` to `incomplete_signup`/`no_faculty_info`, so the marker survives both syncs and stays queryable as `Role__c = 'Student' AND FV_Status__c = 'rejected_faculty'`. It does inflate the admin report's "Rejected Faculty" count. `CreateOrUpdateSalesforceLead` writes `faculty_status` exactly as stored (see the ladder below), so the switch's `rejected_faculty` reaches the lead untouched. `confirmed_faculty` users are refused; a stray click must not undo a passed verification.
 
-Both signup escape hatches — "Verify another way" (the manual CS path) and "Switch to a student/educator account" — render from one component, `newflow/_signup_alternatives`, which takes a `heading` and an `actions` array (`label`, `description`, `path`, `method`, `ga_label`). On the SheerID step it sits **above** the iframe: that frame is pinned at 100rem (117rem on phones) and we don't control SheerID's content height, so anything below it is effectively invisible.
+Both signup escape hatches — "Verify another way" (the manual CS path) and "Switch to a student/educator account" — render from one component, `newflow/_signup_alternatives`, which takes a `heading` and an `actions` array (`label`, `description`, `path`, `method`, `ga_label`). On the SheerID step it sits **above** the iframe: that frame is floored at 110rem (117rem on phones) and grows to whatever height SheerID reports, so anything below it is effectively invisible.
+
+### SheerID instructor verification (step 3)
+The step-3 iframe loads a **program verification URL** built by
+`Settings::SheerId` (`https://services.sheerid.com/verify/<programId>/`). The
+program id is not a secret -- it ships in the iframe URL -- so the default is a
+checked-in constant (`DEFAULT_PROGRAM_ID`, a TEST MODE program) with a
+`SHEERID_PROGRAM_ID` env override, not a row in the admin settings store. The old
+admin-editable `sheer_id_base_url` field is gone.
+
+**The live site must set `SHEERID_PROGRAM_ID`.** `Settings::SheerId.program_id`
+raises there rather than send real educators through the test program, and step 3
+returns a 500 until it is set. "Live" means `Rails.env.production?` with
+`secrets.environment_name` (`ENV_NAME`) of `production`, `prod` or blank; QA and
+staging also run as `RAILS_ENV=production` but fall back to the default. A
+production deploy with no `ENV_NAME` counts as live, so a missing name fails
+closed.
+
+**The frame sizes itself.** SheerID posts `updateHeight` messages and
+`newflow/sheerid_iframe.js` applies them, clearing the CSS `min-height` floor as
+it does. Two things this depends on, both easy to break:
+- The URL must carry `installType=cdn_inline_iframe` and a
+  `verificationIframeUid` matching the iframe's `data-sheerid-uid`. Without
+  them no height is reported.
+- Only a program verification URL speaks this protocol. A hosted
+  `offers.sheerid.com` page renders the same form and never reports a height
+  (`updateHeight` appears nowhere in its bundle), which is what left the frame
+  pinned at a hardcoded size and ~20rem of dead space under it. Never restore a
+  fixed `height`; the floor exists only for the pre-message moment and the
+  no-JS case.
+
+We deliberately do **not** load SheerID's `sheerid-install.js`: it is ES-module
+only (older institutional browsers would get no iframe at all), it is a
+third-party script in the origin that handles passwords, and it copies every
+query param on the page into the third-party URL, which here would include `r`,
+`sp` and `client_id`. Its entire contribution to auto-height is the three lines
+we reimplemented.
+
+**Prefill goes over postMessage, not the URL.** A program verification URL
+ignores prefill query params, so name and email are passed as `data-sheerid-*`
+attributes and sent via `setViewModel` on `ON_VERIFICATION_READY`. Do not put
+them back in the URL: it leaked the user's email to a third party for nothing.
+
+**Step 4 attaches the verification id; it never applies the outcome.** The
+success hook submits a hidden GET form to step 4 with `verificationid`, so
+`store_sheerid_verification_for_user` can tie the attempt to the signed-in user
+even when the educator changed the email inside SheerID's form. The id comes from
+the query string and nothing proves it belongs to that user, so applying the
+stored outcome would let one account claim another educator's approval. An
+educator the webhook couldn't match reaches the CX queue at step 4 instead.
+
+**Don't assert on copy inside the frame.** Headings, button labels, the
+"can't find your school" hints and whether Country comes preselected are all
+Program Builder settings that differ per program, so `expect_sheerid_iframe`
+checks only that the form rendered and that our prefill reached it.
 
 ### Faculty status is a ladder
 `users.faculty_status` (mirrored to Salesforce as `FV_Status__c`) only ever moves **up** automatically: `incomplete_signup` → a SheerID state (`pending_sheerid`, `rejected_by_sheerid`, `sheerid_expired`, `sheerid_error`) → `pending_faculty` (CX queue) → `confirmed_faculty` / `rejected_faculty`. `FacultyStatusLadder` (`app/models/faculty_status_ladder.rb`) is the single arbiter and `User#advance_faculty_status!(to, source:)` the single automated writer: it applies an allowed move and logs `faculty_status_advanced`, or logs `faculty_status_downgrade_refused` and leaves the row alone. SheerID states may evolve among themselves; only `source: :salesforce` may flip between the terminal two (CX reversing a decision); reaching a terminal status also clears `is_educator_pending_cs_verification`. Deliberate writers -- `SwitchSignupRole`, the admin user form, `CompleteProfile`'s CS branch -- assign the column directly and bypass the ladder on purpose.
