@@ -20,11 +20,6 @@
   var origin = frame.getAttribute('data-sheerid-origin');
   if (!origin) { return; }
 
-  // One leading slash, not two: `/i/signup/...` stays here, `//evil.com` and
-  // `javascript:...` do not. Anchored both ends so nothing rides along after
-  // a valid-looking prefix. See `goToNextStep`.
-  var SAME_ORIGIN_PATH = /^\/(?!\/)[\w\-./?=&%~+#]*$/;
-
   // Matches the alphanumeric ids SheerID issues (24 hex characters today).
   // Anything else is dropped rather than put in a URL.
   var VERIFICATION_ID = /^[0-9A-Za-z]{8,64}$/;
@@ -87,40 +82,22 @@
   // program shared by every environment, so it cannot send dev, staging and
   // production to their own step 4. Driving it from the hook keeps it right
   // everywhere and needs no dashboard change.
+  //
+  // Step 4 is a server-rendered GET form, so this script never builds or reads
+  // a URL. It only fills in the verification id, which step 4 attaches to the
+  // signed-in user; without it an educator who changed the prefilled email in
+  // the form could not be matched by the webhook.
   function goToNextStep(verificationId) {
-    var path = frame.getAttribute('data-sheerid-success-path');
-    if (!path) { return; }
+    var form = document.getElementById('sheerid-next-step');
+    if (!form) { return; }
 
-    // Today this attribute is a Rails route helper, so the guard never fires.
-    // It is here because `location.assign` is a navigation sink and will run a
-    // `javascript:` URL or leave the origin for a protocol-relative one -- the
-    // day someone makes this path dynamic, that should fail closed rather than
-    // become an open redirect. `SAME_ORIGIN_PATH` allows exactly the rooted,
-    // same-origin paths this is ever meant to send, and reassigning the match
-    // is what lets CodeQL see the guard (it does not follow a `charAt` test,
-    // and reports js/xss-through-dom on the unguarded sink).
-    var safePath = SAME_ORIGIN_PATH.exec(path);
-    if (!safePath) { return; }
-
-    // Step 4 attaches the verification to the signed-in user from the
-    // `verificationid` param. Without it an educator who changed the prefilled
-    // email in the form could not be matched by the webhook. It goes in a GET
-    // form field, so the id is never part of the string handed to the
-    // navigation.
     var safeId = typeof verificationId === 'string' ? VERIFICATION_ID.exec(verificationId) : null;
-    var form = document.createElement('form');
-    form.method = 'GET';
-    form.action = safePath[0];
-
     if (safeId) {
-      var field = document.createElement('input');
-      field.type = 'hidden';
-      field.name = 'verificationid';
+      var field = form.elements.verificationid;
       field.value = safeId[0];
-      form.appendChild(field);
+      field.disabled = false;
     }
 
-    document.body.appendChild(form);
     form.submit();
   }
 
