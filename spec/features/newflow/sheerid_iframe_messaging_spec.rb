@@ -117,13 +117,6 @@ feature 'SheerID iframe messaging', js: true do
     let(:verification_id) { SecureRandom.hex(12) }
     let(:profile_path) { educator_profile_form_path }
 
-    def set_success_path(path)
-      page.execute_script(
-        "document.getElementById('sheerid-iframe').setAttribute('data-sheerid-success-path', arguments[0])",
-        path
-      )
-    end
-
     it 'goes to step 4 and carries the verification id' do
       receive_message(hook('ON_VERIFICATION_SUCCESS', verificationId: verification_id))
 
@@ -147,18 +140,6 @@ feature 'SheerID iframe messaging', js: true do
     # success message below could not be delivered and the example would fail.
     it 'ignores a success hook from another window' do
       receive_message(hook('ON_VERIFICATION_SUCCESS', verificationId: 'fromsomeoneelse'), source: :other)
-      receive_message(hook('ON_VERIFICATION_SUCCESS', verificationId: verification_id))
-
-      expect(page).to have_current_path("#{profile_path}?verificationid=#{verification_id}")
-    end
-
-    it 'refuses a success path that leaves the site' do
-      ['//evil.example/x', 'javascript:alert(1)', 'https://evil.example/'].each do |bad_path|
-        set_success_path(bad_path)
-        receive_message(hook('ON_VERIFICATION_SUCCESS', verificationId: 'shouldnotuse'))
-      end
-
-      set_success_path(profile_path)
       receive_message(hook('ON_VERIFICATION_SUCCESS', verificationId: verification_id))
 
       expect(page).to have_current_path("#{profile_path}?verificationid=#{verification_id}")

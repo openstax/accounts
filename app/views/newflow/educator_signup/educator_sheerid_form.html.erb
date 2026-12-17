@@ -41,7 +41,6 @@
               data-sheerid-first-name="<%= current_user.first_name %>"
               data-sheerid-last-name="<%= current_user.last_name %>"
               data-sheerid-email="<%= sheerid_prefill_email(current_user) %>"
-              data-sheerid-success-path="<%= educator_profile_form_path %>"
               <%# SheerID's own installer delegates camera, microphone,
                   geolocation and clipboard. Document upload needs the camera,
                   and without this the frame is silently denied it. Microphone
@@ -57,5 +56,11 @@
     <% end %>
   </div>
 </div>
+
+<%# Outside #login-signup-form so none of the card's form styling applies. Step 4
+    is reached by submitting this from sheerid_iframe.js once SheerID reports success. %>
+<form id="sheerid-next-step" action="<%= educator_profile_form_path %>" method="get" hidden style="display: none">
+  <input type="hidden" name="verificationid" disabled>
+</form>
 
 <%= javascript_include_tag 'newflow/sheerid_iframe' %>
