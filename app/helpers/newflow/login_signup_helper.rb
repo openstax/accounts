@@ -57,6 +57,12 @@ module Newflow
       url.to_s
     end
 
+    # The address SheerID gets prefilled. The webhook matches users by verified
+    # email, so an unverified address would never match; blank when none is verified.
+    def sheerid_prefill_email(user)
+      user.email_addresses.verified.first&.value
+    end
+
     # Standardize how we parse URLs
     def standard_parse_url(url)
       Addressable::URI.parse(url)

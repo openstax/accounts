@@ -98,6 +98,16 @@
     );
   }
 
+  // Matches the alphanumeric ids SheerID issues (24 hex characters today).
+  // Anything else is dropped rather than put in a URL.
+  var VERIFICATION_ID = /^[0-9A-Za-z]{8,64}$/;
+
+  // Origin alone is not enough: any other window or sibling frame on
+  // services.sheerid.com shares it. Only our own iframe's window may drive us.
+  function fromOurFrame(event) {
+    return event.origin === origin && event.source === frame.contentWindow;
+  }
+
   function applyHeight(height) {
     var pixels = parseInt(height, 10);
     if (!pixels || pixels < 0) { return; }
@@ -128,15 +138,14 @@
   }
 
   window.addEventListener('message', function (event) {
-    if (event.origin !== origin) { return; }
+    if (!fromOurFrame(event)) { return; }
 
     var data = event.data;
     if (!data || typeof data !== 'object') { return; }
 
     // Two shapes come off the same form: a nested one carrying the uid we
     // minted, and a bare {action: 'updateHeight', height: n} with no uid. The
-    // second can only be matched on origin, which is why the frame is the only
-    // thing on the page allowed to talk to us.
+    // second carries no uid, which is why the sender window is checked above.
     var action = data.action;
 
     if (action && action.type === 'updateHeight') {
@@ -155,7 +164,7 @@
   // program shared by every environment, so it cannot send dev, staging and
   // production to their own step 4. Driving it from the hook keeps it right
   // everywhere and needs no dashboard change.
-  function goToNextStep() {
+  function goToNextStep(verificationId) {
     var path = frame.getAttribute('data-sheerid-success-path');
     if (!path) { return; }
 
@@ -170,13 +179,23 @@
     var safePath = SAME_ORIGIN_PATH.exec(path);
     if (!safePath) { return; }
 
-    window.location.assign(safePath[0]);
+    var target = safePath[0];
+
+    // Step 4 attaches the verification to the signed-in user from this param.
+    // Without it an educator who changed the prefilled email in the form could
+    // not be matched by the webhook.
+    var safeId = typeof verificationId === 'string' ? VERIFICATION_ID.exec(verificationId) : null;
+    if (safeId) {
+      target += (target.indexOf('?') === -1 ? '?' : '&') + 'verificationid=' + safeId[0];
+    }
+
+    window.location.assign(target);
   }
 
   // ON_VERIFICATION_READY is the form telling us it will accept input; prefill
   // before that lands is dropped. `load` alone is too early.
   window.addEventListener('message', function (event) {
-    if (event.origin !== origin) { return; }
+    if (!fromOurFrame(event)) { return; }
 
     var data = event.data;
     if (!data || typeof data !== 'object') { return; }
@@ -191,7 +210,7 @@
       sendFocusStyles();
       sendViewModel();
     } else if (action.hook.name === 'ON_VERIFICATION_SUCCESS') {
-      goToNextStep();
+      goToNextStep(action.hook.data && action.hook.data.verificationId);
     }
   });
 })();
