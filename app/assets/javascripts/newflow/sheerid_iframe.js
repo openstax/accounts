@@ -102,22 +102,17 @@
     var safePath = SAME_ORIGIN_PATH.exec(path);
     if (!safePath) { return; }
 
-    var target = safePath[0];
-
     // Step 4 attaches the verification to the signed-in user from this param.
     // Without it an educator who changed the prefilled email in the form could
     // not be matched by the webhook.
     var safeId = typeof verificationId === 'string' ? VERIFICATION_ID.exec(verificationId) : null;
+    var idParam = '';
     if (safeId) {
-      target += (target.indexOf('?') === -1 ? '?' : '&') + 'verificationid=' + safeId[0];
+      idParam = (safePath[0].indexOf('?') === -1 ? '?' : '&') +
+        'verificationid=' + encodeURIComponent(safeId[0]);
     }
 
-    // Validate the finished URL, not just its parts. It starts with exactly one
-    // slash, so the navigation below is always a path on this origin.
-    var safeTarget = SAME_ORIGIN_PATH.exec(target);
-    if (!safeTarget) { return; }
-
-    window.location.assign('/' + safeTarget[0].slice(1));
+    window.location.assign(safePath[0] + idParam);
   }
 
   // ON_VERIFICATION_READY is the form telling us it will accept input; prefill
