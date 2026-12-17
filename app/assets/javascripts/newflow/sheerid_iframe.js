@@ -189,7 +189,12 @@
       target += (target.indexOf('?') === -1 ? '?' : '&') + 'verificationid=' + safeId[0];
     }
 
-    window.location.assign(target);
+    // Validate the finished URL, not just its parts: the value that reaches the
+    // navigation is then the regex match itself.
+    var safeTarget = SAME_ORIGIN_PATH.exec(target);
+    if (!safeTarget) { return; }
+
+    window.location.assign(safeTarget[0]);
   }
 
   // ON_VERIFICATION_READY is the form telling us it will accept input; prefill
