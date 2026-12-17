@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema.define(version: 2026_12_13_000100) do
+ActiveRecord::Schema.define(version: 2026_09_26_000300) do
 
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
@@ -342,14 +342,6 @@ ActiveRecord::Schema.define(version: 2026_12_13_000100) do
     t.index ["name", "city", "state"], name: "index_schools_on_name_and_city_and_state", opclass: :gist_trgm_ops, using: :gist
     t.index ["salesforce_id"], name: "index_schools_on_salesforce_id", unique: true
     t.index ["sheerid_school_name"], name: "index_schools_on_sheerid_school_name"
-  end
-
-  create_table "security_log_event_type_repairs", id: false, force: :cascade do |t|
-    t.integer "security_log_id", null: false
-    t.integer "old_event_type", null: false
-    t.integer "new_event_type", null: false
-    t.datetime "created_at", null: false
-    t.index ["security_log_id"], name: "index_security_log_event_type_repairs_on_security_log_id", unique: true
   end
 
   create_table "security_logs", id: :serial, force: :cascade do |t|

@@ -32,7 +32,9 @@ RSpec.describe RepairSecurityLogEventTypes do
   end
 
   context 'on a database with production history' do
-    before { fingerprint_rows.each { |id, type, at, data| stored_log(type, at, data || '{}', id: id) } }
+    before do
+      fingerprint_rows.each { |id, type, at, data| stored_log(type, at, data || '{}', id: id) }
+    end
 
     let!(:rows) do
       {
@@ -49,8 +51,9 @@ RSpec.describe RepairSecurityLogEventTypes do
     end
 
     it 'renames each era by the numbering that was live in production when it was written' do
-      described_class.call
-
+      expect(described_class.call).to eq(
+        'v3.0.0 to v9.3.0' => 5, 'v9.3.1 to v9.3.2' => 3, 'v10.0.0 to v11.3.1' => 4
+      )
       expect(rows.transform_values { |id| event_name(id) }).to eq(
         signup_2021: 'student_signed_up',
         signup_form_view: 'user_viewed_signup_form',
@@ -72,19 +75,40 @@ RSpec.describe RepairSecurityLogEventTypes do
       expect(result['v10.0.0 to v11.3.1']).to include('62 -> 63' => 1, '80 -> 83' => 1)
     end
 
-    it 'skips rows it already repaired when run again' do
+    it 'skips an era it already repaired' do
       described_class.call
 
-      expect(described_class.call.values).to all(eq(0))
+      expect(described_class.call.values).to all(eq('already repaired'))
+      expect(described_class.call(dry_run: true).values).to all(eq('already repaired'))
       expect(event_name(rows[:signup_2021])).to eq('student_signed_up')
     end
 
-    it 'puts the old integers back on undo' do
+    it 'puts the old integers back on undo, and only after a repair' do
+      expect(described_class.call(undo: true).values).to all(eq('not repaired'))
       described_class.call
+      expect(described_class.call(undo: true, dry_run: true)['v3.0.0 to v9.3.0'])
+        .to include('46 -> 45' => 1, '67 -> 65' => 1, '68 -> 65' => 1)
+
       described_class.call(undo: true)
 
       expect(rows.values.map { |id| stored_type(id) }).to eq([45, 65, 65, 71, 4, 70, 62, 80, 45])
-      expect(connection.select_value('SELECT count(*) FROM security_log_event_type_repairs')).to eq(0)
+      expect(described_class.call(undo: true).values).to all(eq('not repaired'))
+    end
+
+    it 'refuses an era with a row numbered past the end of its numbering' do
+      stored_log(72, Time.utc(2021, 1, 4))
+
+      expect { described_class.call }
+        .to raise_error(described_class::WrongDatabase, /v3.0.0 to v9.3.0/)
+      expect(stored_type(rows[:signup_2021])).to eq(45)
+    end
+
+    it 'refuses an era whose fingerprint rows disagree' do
+      described_class.call
+      connection.execute('UPDATE security_logs SET event_type = 72 WHERE id = 633670293')
+
+      expect { described_class.call }
+        .to raise_error(described_class::WrongDatabase, /v9.3.1 to v9.3.2/)
     end
   end
 

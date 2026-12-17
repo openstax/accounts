@@ -3,12 +3,15 @@
 # every later event moved up, and rows already stored kept their old integers. Production
 # rows from before 2022-02-23 14:35 UTC with event_type >= 44 display the wrong event name.
 #
-# Each row is written to security_log_event_type_repairs before it changes, so a rerun
-# skips repaired rows and UNDO can put the old integers back.
+# Each era is renumbered by one UPDATE in its own transaction. Running the remap twice
+# would shift rows twice (44 becomes 45, then 46), so the era's FINGERPRINT rows, which the
+# same UPDATE renumbers, say whether it has run: a rerun skips a repaired era, and UNDO
+# applies the inverse remap only to a repaired one.
 # See lib/tasks/accounts/repair_security_log_event_types.rake.
 class RepairSecurityLogEventTypes
   FIRST_SHIFTED = 44
-  BATCH_SIZE = 10_000
+  REPAIRED = 'already repaired'.freeze
+  NOT_REPAIRED = 'not repaired'.freeze
 
   Era = Struct.new(:label, :starts_at, :ends_at, :names, keyword_init: true) do
     def last_shifted
@@ -91,28 +94,12 @@ class RepairSecurityLogEventTypes
 
   # Production rows on either side of each cut-over, with their stored event_type. If these
   # don't match, the database isn't production's and the cut-overs above don't apply to it.
+  # The repair renumbers them along with their era, which is how a rerun knows it is done.
   FINGERPRINT = {
     633_670_276 => 71, 633_670_293 => 72,
     634_442_702 => 65, 634_442_709 => 73,
     635_712_599 => 54, 635_712_603 => 79
   }.freeze
-
-  REPAIRS_COUNT_SQL = 'SELECT count(*) FROM security_log_event_type_repairs'.freeze
-
-  UNDO_BATCH_SQL = <<~SQL.freeze
-    WITH batch AS (
-      SELECT security_log_id, old_event_type, new_event_type
-      FROM security_log_event_type_repairs ORDER BY security_log_id LIMIT #{BATCH_SIZE}
-    ), reverted AS (
-      UPDATE security_logs SET event_type = batch.old_event_type
-      FROM batch
-      WHERE security_logs.id = batch.security_log_id
-        AND security_logs.event_type = batch.new_event_type
-    )
-    DELETE FROM security_log_event_type_repairs r USING batch
-    WHERE r.security_log_id = batch.security_log_id
-    RETURNING r.security_log_id
-  SQL
 
   class WrongDatabase < StandardError; end
 
@@ -122,15 +109,24 @@ class RepairSecurityLogEventTypes
 
   def call(dry_run:, undo:)
     check_fingerprint!
-    return undo_all(dry_run) if undo
-
-    ERAS.to_h { |era| [era.label, dry_run ? preview(era) : repair(era)] }
+    ERAS.to_h { |era| [era.label, run(era, dry_run: dry_run, undo: undo)] }
   end
 
   private
 
   def connection
     ActiveRecord::Base.connection
+  end
+
+  def run(era, dry_run:, undo:)
+    connection.transaction do
+      repaired = repaired?(era, lock: !dry_run)
+      next(repaired ? REPAIRED : NOT_REPAIRED) unless repaired == undo
+
+      check_numbered_within!(era) unless undo
+      types, case_sql = undo ? backward(era) : forward(era)
+      dry_run ? preview(era, types, case_sql) : renumber(era, types, case_sql)
+    end
   end
 
   def check_fingerprint!
@@ -145,11 +141,21 @@ class RepairSecurityLogEventTypes
     end
   end
 
-  def fingerprint_rows
+  def fingerprint_rows(lock: false)
     connection.select_rows(
       'SELECT id, event_type, created_at FROM security_logs ' \
-      "WHERE id IN (#{FINGERPRINT.keys.join(',')})"
+      "WHERE id IN (#{FINGERPRINT.keys.join(',')})#{' FOR UPDATE' if lock}"
     ).to_h { |id, type, created_at| [id, [type, created_at]] }
+  end
+
+  def repaired?(era, lock:)
+    markers = fingerprint_rows(lock: lock).select { |_id, (_type, at)| era_for(at) == era }
+    states = markers.map { |id, (type, _at)| type != FINGERPRINT.fetch(id) }.uniq
+    if states.many?
+      raise WrongDatabase, "#{era.label} is partly repaired: rows #{markers.keys.join(', ')}"
+    end
+
+    states.first
   end
 
   def era_for(time)
@@ -157,89 +163,61 @@ class RepairSecurityLogEventTypes
     ERAS.find { |era| (era.starts_at.nil? || time >= era.starts_at) && time < era.ends_at }
   end
 
-  def era_scope_sql(era)
-    conditions = ["security_logs.event_type BETWEEN #{FIRST_SHIFTED} AND #{era.last_shifted}"]
-    conditions << "security_logs.created_at >= #{quote(era.starts_at)}" if era.starts_at
-    conditions << "security_logs.created_at < #{quote(era.ends_at)}"
-    conditions << 'NOT EXISTS (SELECT 1 FROM security_log_event_type_repairs r ' \
-                  'WHERE r.security_log_id = security_logs.id)'
-    conditions.join(' AND ')
+  # Undo assumes every row in the era at 44 or above came from the remap.
+  def check_numbered_within!(era)
+    count = connection.select_value(
+      "SELECT count(*) FROM security_logs WHERE #{window_sql(era)} " \
+      "AND event_type > #{era.last_shifted}"
+    )
+    return if count.zero?
+
+    raise WrongDatabase, "#{era.label} has #{count} rows above #{era.last_shifted}, " \
+                         'which its numbering never had.'
   end
 
-  def new_event_type_sql(era)
+  def forward(era)
     whens = era.mapping.map { |old, new| "WHEN event_type = #{old} THEN #{new}" }
     if era.starts_at.nil?
       whens.unshift(
         "WHEN event_type = #{SHEERID_FORM_VIEW_POSITION} " \
         "AND created_at < #{quote(SHEERID_FORM_VIEW_BEFORE)} " \
-        "AND event_data NOT LIKE '%form_name%' " \
-        "THEN #{SecurityLog.event_types.fetch('user_viewed_sheerid_form')}"
+        "AND event_data NOT LIKE '%form_name%' THEN #{sheerid_form_view}"
       )
     end
-    "CASE #{whens.join(' ')} END"
+    [era.mapping.keys, "CASE #{whens.join(' ')} END"]
   end
 
-  def preview(era)
+  def backward(era)
+    pairs = era.mapping.invert
+    pairs[sheerid_form_view] = SHEERID_FORM_VIEW_POSITION if era.starts_at.nil?
+    whens = pairs.map { |new, old| "WHEN event_type = #{new} THEN #{old}" }
+    [pairs.keys, "CASE #{whens.join(' ')} END"]
+  end
+
+  def sheerid_form_view
+    SecurityLog.event_types.fetch('user_viewed_sheerid_form')
+  end
+
+  def window_sql(era)
+    conditions = ["created_at < #{quote(era.ends_at)}"]
+    conditions.unshift("created_at >= #{quote(era.starts_at)}") if era.starts_at
+    conditions.join(' AND ')
+  end
+
+  def preview(era, types, case_sql)
     connection.select_rows(<<~SQL).to_h { |old, new, count| ["#{old} -> #{new}", count] }
-      SELECT event_type, #{new_event_type_sql(era)} AS new_event_type, count(*)
-      FROM security_logs WHERE #{era_scope_sql(era)}
+      SELECT event_type, #{case_sql}, count(*) FROM security_logs
+      WHERE #{window_sql(era)} AND event_type IN (#{types.join(',')})
       GROUP BY 1, 2 ORDER BY 1, 2
     SQL
   end
 
-  def repair(era)
-    after_id = first_id_in(era) - 1
-    total = 0
-
-    loop do
-      ids = connection.select_values(repair_batch_sql(era, after_id))
-      break if ids.empty?
-
-      total += ids.size
-      after_id = ids.max
-      Rails.logger.info("[RepairSecurityLogEventTypes] #{era.label}: #{total} repaired")
-    end
-
-    total
-  end
-
-  def repair_batch_sql(era, after_id)
-    <<~SQL
-      WITH batch AS (
-        SELECT id, event_type, created_at, event_data FROM security_logs
-        WHERE id > #{after_id} AND #{era_scope_sql(era)}
-        ORDER BY id LIMIT #{BATCH_SIZE}
-      ), logged AS (
-        INSERT INTO security_log_event_type_repairs
-          (security_log_id, old_event_type, new_event_type, created_at)
-        SELECT id, event_type, #{new_event_type_sql(era)}, now() FROM batch
-        RETURNING security_log_id, old_event_type, new_event_type
-      )
-      UPDATE security_logs SET event_type = logged.new_event_type
-      FROM logged
-      WHERE security_logs.id = logged.security_log_id
-        AND security_logs.event_type = logged.old_event_type
-      RETURNING security_logs.id
-    SQL
-  end
-
-  def first_id_in(era)
-    sql = 'SELECT min(id) FROM security_logs'
-    sql += " WHERE created_at >= #{quote(era.starts_at)}" if era.starts_at
-    connection.select_value(sql) || 0
-  end
-
-  def undo_all(dry_run)
-    return { 'undo' => connection.select_value(REPAIRS_COUNT_SQL) } if dry_run
-
-    total = 0
-    loop do
-      ids = connection.select_values(UNDO_BATCH_SQL)
-      break if ids.empty?
-
-      total += ids.size
-    end
-    { 'undo' => total }
+  def renumber(era, types, case_sql)
+    connection.execute('SET LOCAL statement_timeout = 0')
+    connection.update(
+      "UPDATE security_logs SET event_type = #{case_sql} " \
+      "WHERE #{window_sql(era)} AND event_type IN (#{types.join(',')})"
+    )
   end
 
   def quote(time)
