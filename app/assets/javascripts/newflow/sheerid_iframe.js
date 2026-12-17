@@ -102,17 +102,26 @@
     var safePath = SAME_ORIGIN_PATH.exec(path);
     if (!safePath) { return; }
 
-    // Step 4 attaches the verification to the signed-in user from this param.
-    // Without it an educator who changed the prefilled email in the form could
-    // not be matched by the webhook.
+    // Step 4 attaches the verification to the signed-in user from the
+    // `verificationid` param. Without it an educator who changed the prefilled
+    // email in the form could not be matched by the webhook. It goes in a GET
+    // form field, so the id is never part of the string handed to the
+    // navigation.
     var safeId = typeof verificationId === 'string' ? VERIFICATION_ID.exec(verificationId) : null;
-    var idParam = '';
+    var form = document.createElement('form');
+    form.method = 'GET';
+    form.action = safePath[0];
+
     if (safeId) {
-      idParam = (safePath[0].indexOf('?') === -1 ? '?' : '&') +
-        'verificationid=' + encodeURIComponent(safeId[0]);
+      var field = document.createElement('input');
+      field.type = 'hidden';
+      field.name = 'verificationid';
+      field.value = safeId[0];
+      form.appendChild(field);
     }
 
-    window.location.assign(safePath[0] + idParam);
+    document.body.appendChild(form);
+    form.submit();
   }
 
   // ON_VERIFICATION_READY is the form telling us it will accept input; prefill
