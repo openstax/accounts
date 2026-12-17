@@ -33,8 +33,21 @@
         <form>
           <div class="content control-group">
             <iframe
+              id="sheerid-iframe"
               title='instructor verification'
               src="<%= @sheerid_url %>"
+              data-sheerid-uid="<%= @sheerid_iframe_uid %>"
+              data-sheerid-origin="<%= @sheerid_origin %>"
+              data-sheerid-first-name="<%= current_user.first_name %>"
+              data-sheerid-last-name="<%= current_user.last_name %>"
+              data-sheerid-email="<%= sheerid_prefill_email(current_user) %>"
+              <%# SheerID's own installer delegates camera, microphone,
+                  geolocation and clipboard. Document upload needs the camera,
+                  and without this the frame is silently denied it. Microphone
+                  and geolocation are left off: nothing in educator
+                  verification asks for them, and this origin handles
+                  passwords. Add them if a later step turns out to need them. %>
+              allow="camera <%= @sheerid_origin %>; clipboard-read <%= @sheerid_origin %>; clipboard-write <%= @sheerid_origin %>"
               frameborder=0
               width="100%">
             </iframe>
@@ -43,3 +56,11 @@
     <% end %>
   </div>
 </div>
+
+<%# Outside #login-signup-form so none of the card's form styling applies. Step 4
+    is reached by submitting this from sheerid_iframe.js once SheerID reports success. %>
+<form id="sheerid-next-step" action="<%= educator_profile_form_path %>" method="get" hidden style="display: none">
+  <input type="hidden" name="verificationid" disabled>
+</form>
+
+<%= javascript_include_tag 'newflow/sheerid_iframe' %>
