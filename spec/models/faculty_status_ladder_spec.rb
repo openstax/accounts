@@ -120,6 +120,31 @@ describe User, '#advance_faculty_status!' do
     expect(OXPosthog).not_to have_received(:log)
   end
 
+  it 'still sends the change when a later savepoint on the same record rolls back' do
+    ActiveRecord::Base.transaction do
+      user.advance_faculty_status!(User::PENDING_SHEERID, source: :salesforce)
+      ActiveRecord::Base.transaction(requires_new: true) do
+        user.update!(first_name: 'Changed')
+        raise ActiveRecord::Rollback
+      end
+    end
+
+    expect(OXPosthog).to have_received(:log).once.with(*event_args)
+  end
+
+  it 'keeps the surviving change and its source when a later status change rolls back' do
+    ActiveRecord::Base.transaction do
+      user.advance_faculty_status!(User::PENDING_SHEERID, source: :salesforce)
+      ActiveRecord::Base.transaction(requires_new: true) do
+        user.faculty_status_source = 'admin'
+        user.update!(faculty_status: User::PENDING_FACULTY)
+        raise ActiveRecord::Rollback
+      end
+    end
+
+    expect(OXPosthog).to have_received(:log).once.with(*event_args)
+  end
+
   it 'sends nothing when the save raises RecordInvalid' do
     user.first_name = nil
     user.last_name = nil

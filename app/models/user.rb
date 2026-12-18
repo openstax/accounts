@@ -84,7 +84,6 @@ class User < ApplicationRecord
 
   after_update(:record_faculty_status_change, if: :saved_change_to_faculty_status?)
   after_commit(:send_faculty_status_changed_event)
-  after_rollback(:clear_faculty_status_changed_event)
 
   before_validation(:strip_fields)
   before_validation(:remove_special_chars)
@@ -575,23 +574,23 @@ class User < ApplicationRecord
     end
   end
 
-  # Keeps the first `from` of a transaction so two changes send one event.
+  # A rollback doesn't clear the pending change: an inner savepoint can roll
+  # back while an earlier status change still commits, so the commit reads the
+  # committed status back and sends only a real change.
   def record_faculty_status_change
-    @faculty_status_changed_event = {
-      from: @faculty_status_changed_event&.fetch(:from) || faculty_status_before_last_save,
-      to: faculty_status,
-      source: faculty_status_source&.to_s
-    }
+    @faculty_status_change ||= { from: faculty_status_before_last_save, sources: {} }
+    @faculty_status_change[:sources][faculty_status] = faculty_status_source&.to_s
+    self.faculty_status_source = nil
   end
 
   def send_faculty_status_changed_event
-    event = @faculty_status_changed_event
-    clear_faculty_status_changed_event
-    OXPosthog.log(self, 'educator_faculty_status_changed', event) if event && event[:from] != event[:to]
-  end
+    change, @faculty_status_change = @faculty_status_change, nil
+    return if change.nil?
 
-  def clear_faculty_status_changed_event
-    @faculty_status_changed_event = nil
-    self.faculty_status_source = nil
+    committed = User.where(id: id).pick(:faculty_status)
+    return if committed.nil? || committed == change[:from]
+
+    OXPosthog.log(self, 'educator_faculty_status_changed',
+                  from: change[:from], to: committed, source: change[:sources][committed])
   end
 end
