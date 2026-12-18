@@ -188,6 +188,17 @@ Doorkeeper.configure do
   #       .logout_uri
   # end
 
+  # The token endpoint runs this hook too, so only the authorize endpoint counts.
+  after_successful_authorization do |controller, _context|
+    next unless controller.is_a?(Doorkeeper::AuthorizationsController)
+
+    OXPosthog.log(
+      controller.send(:current_resource_owner),
+      'user_authorized_app',
+      client_app: controller.send(:pre_auth).client.application.name
+    )
+  end
+
   # Under some circumstances you might want to have applications auto-approved,
   # so that the user skips the authorization step.
   # For example if dealing with a trusted application.
