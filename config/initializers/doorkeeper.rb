@@ -192,11 +192,15 @@ Doorkeeper.configure do
   after_successful_authorization do |controller, _context|
     next unless controller.is_a?(Doorkeeper::AuthorizationsController)
 
-    OXPosthog.log(
-      controller.send(:current_resource_owner),
-      'user_authorized_app',
-      client_app: controller.send(:pre_auth).client.application.name
-    )
+    begin
+      OXPosthog.log(
+        controller.send(:current_resource_owner),
+        'user_authorized_app',
+        client_app: controller.send(:pre_auth).client.application.name
+      )
+    rescue StandardError => e
+      Sentry.capture_exception(e)
+    end
   end
 
   # Under some circumstances you might want to have applications auto-approved,

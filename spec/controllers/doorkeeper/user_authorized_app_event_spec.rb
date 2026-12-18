@@ -50,4 +50,15 @@ RSpec.describe Doorkeeper::AuthorizationsController, 'user_authorized_app event'
 
     expect(OXPosthog).not_to have_received(:log)
   end
+
+  it 'still redirects and reports to Sentry when the event cannot be built' do
+    app
+    allow_any_instance_of(Doorkeeper::Application).to receive(:name).and_raise(StandardError, 'boom')
+    allow(Sentry).to receive(:capture_exception)
+
+    post :create, params: authorize_params(app)
+
+    expect(response).to be_redirect
+    expect(Sentry).to have_received(:capture_exception)
+  end
 end
