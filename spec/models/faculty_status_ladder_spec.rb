@@ -71,13 +71,66 @@ describe User, '#advance_faculty_status!' do
 
   before { allow(OXPosthog).to receive(:log) }
 
-  it 'sends educator_faculty_status_changed with from, to and source when the status moves' do
+  let(:event_args) do
+    [user, 'educator_faculty_status_changed',
+     { from: User::INCOMPLETE_SIGNUP, to: User::PENDING_SHEERID, source: 'salesforce' }]
+  end
+
+  it 'sends educator_faculty_status_changed once, after the status moves' do
     user.advance_faculty_status!(User::PENDING_SHEERID, source: :salesforce)
 
-    expect(OXPosthog).to have_received(:log).once.with(
-      user, 'educator_faculty_status_changed',
-      from: User::INCOMPLETE_SIGNUP, to: User::PENDING_SHEERID, source: 'salesforce'
-    )
+    expect(OXPosthog).to have_received(:log).once.with(*event_args)
+  end
+
+  it 'sends nothing for a later unrelated save of the same record' do
+    user.advance_faculty_status!(User::PENDING_SHEERID, source: :salesforce)
+    user.update!(first_name: 'Changed')
+
+    expect(OXPosthog).to have_received(:log).once
+  end
+
+  it 'sends the event only when the outer transaction commits' do
+    ActiveRecord::Base.transaction do
+      user.advance_faculty_status!(User::PENDING_SHEERID, source: :salesforce)
+      expect(OXPosthog).not_to have_received(:log)
+    end
+
+    expect(OXPosthog).to have_received(:log).once.with(*event_args)
+  end
+
+  it 'sends nothing when the surrounding transaction rolls back' do
+    ActiveRecord::Base.transaction do
+      user.advance_faculty_status!(User::PENDING_SHEERID, source: :salesforce)
+      raise ActiveRecord::Rollback
+    end
+    user.update!(first_name: 'Changed')
+
+    expect(OXPosthog).not_to have_received(:log)
+  end
+
+  it 'sends nothing when a savepoint transaction rolls back' do
+    ActiveRecord::Base.transaction do
+      ActiveRecord::Base.transaction(requires_new: true) do
+        user.advance_faculty_status!(User::PENDING_SHEERID, source: :salesforce)
+        raise ActiveRecord::Rollback
+      end
+    end
+    user.update!(first_name: 'Changed')
+
+    expect(OXPosthog).not_to have_received(:log)
+  end
+
+  it 'sends nothing when the save raises RecordInvalid' do
+    user.first_name = nil
+    user.last_name = nil
+    user.username = nil
+
+    expect {
+      user.advance_faculty_status!(User::PENDING_SHEERID, source: :salesforce)
+    }.to raise_error(ActiveRecord::RecordInvalid)
+    user.reload.update!(first_name: 'Changed')
+
+    expect(OXPosthog).not_to have_received(:log)
   end
 
   it 'does not send educator_faculty_status_changed for a refused downgrade' do

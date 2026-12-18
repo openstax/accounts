@@ -80,6 +80,9 @@ class User < ApplicationRecord
     }
   )
 
+  after_commit(:send_faculty_status_changed_event)
+  after_rollback(:clear_faculty_status_changed_event)
+
   before_validation(:strip_fields)
   before_validation(:remove_special_chars)
 
@@ -389,9 +392,14 @@ class User < ApplicationRecord
 
     attrs = { faculty_status: to }
     attrs[:is_educator_pending_cs_verification] = false if FacultyStatusLadder::RANK[to] == FacultyStatusLadder::TERMINAL_RANK
-    update!(attrs)
+    @faculty_status_changed_event = { from: from, to: to, source: source.to_s }
+    begin
+      update!(attrs)
+    rescue StandardError
+      @faculty_status_changed_event = nil
+      raise
+    end
     SecurityLog.create!(user: self, event_type: :faculty_status_advanced, event_data: data)
-    OXPosthog.log(self, 'educator_faculty_status_changed', from: from.to_s, to: to, source: source.to_s)
     true
   end
 
@@ -511,6 +519,17 @@ class User < ApplicationRecord
   end
 
   protected
+
+  # A failed save runs no after_rollback callback, which is why the rescue in
+  # advance_faculty_status! clears the event too.
+  def send_faculty_status_changed_event
+    event, @faculty_status_changed_event = @faculty_status_changed_event, nil
+    OXPosthog.log(self, 'educator_faculty_status_changed', event) if event
+  end
+
+  def clear_faculty_status_changed_event
+    @faculty_status_changed_event = nil
+  end
 
   def make_first_user_an_admin
     return if Rails.env.production? || Rails.env.test?
