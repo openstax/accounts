@@ -391,6 +391,7 @@ class User < ApplicationRecord
     attrs[:is_educator_pending_cs_verification] = false if FacultyStatusLadder::RANK[to] == FacultyStatusLadder::TERMINAL_RANK
     update!(attrs)
     SecurityLog.create!(user: self, event_type: :faculty_status_advanced, event_data: data)
+    OXPosthog.log(self, 'educator_faculty_status_changed', from: from.to_s, to: to, source: source.to_s)
     true
   end
 

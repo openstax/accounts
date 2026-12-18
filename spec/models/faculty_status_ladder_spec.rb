@@ -69,6 +69,31 @@ describe User, '#advance_faculty_status!' do
     FactoryBot.create(:user, role: User::INSTRUCTOR_ROLE, faculty_status: User::INCOMPLETE_SIGNUP)
   }
 
+  before { allow(OXPosthog).to receive(:log) }
+
+  it 'sends educator_faculty_status_changed with from, to and source when the status moves' do
+    user.advance_faculty_status!(User::PENDING_SHEERID, source: :salesforce)
+
+    expect(OXPosthog).to have_received(:log).once.with(
+      user, 'educator_faculty_status_changed',
+      from: User::INCOMPLETE_SIGNUP, to: User::PENDING_SHEERID, source: 'salesforce'
+    )
+  end
+
+  it 'does not send educator_faculty_status_changed for a refused downgrade' do
+    user.update!(faculty_status: User::CONFIRMED_FACULTY)
+
+    user.advance_faculty_status!(User::INCOMPLETE_SIGNUP, source: :accounts)
+
+    expect(OXPosthog).not_to have_received(:log).with(user, 'educator_faculty_status_changed', anything)
+  end
+
+  it 'does not send educator_faculty_status_changed when the status is unchanged' do
+    user.advance_faculty_status!(User::INCOMPLETE_SIGNUP, source: :accounts)
+
+    expect(OXPosthog).not_to have_received(:log).with(user, 'educator_faculty_status_changed', anything)
+  end
+
   it 'applies an allowed move and logs faculty_status_advanced' do
     result = user.advance_faculty_status!(
       User::PENDING_SHEERID, source: :accounts, event_data: { verification_id: 'v1' }
