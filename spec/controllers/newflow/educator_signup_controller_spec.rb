@@ -491,6 +491,61 @@ module Newflow
       end
     end
 
+    describe 'PostHog event for educator_cs_review_requested' do
+      let(:user) { create_newflow_user('educator@openstax.org', 'password', nil, nil, 'instructor') }
+      let(:signup_params) do
+        {
+          school_name: 'Test School',
+          educator_specific_role: 'instructor',
+          using_openstax_how: 'as_primary',
+          who_chooses_books: 'instructor',
+          books_used: ['Algebra and Trigonometry'],
+          books_used_details: {
+            'Algebra and Trigonometry' => {
+              'num_students_using_book' => '30',
+              'how_using_book' => 'As the core textbook for my course'
+            }
+          }
+        }
+      end
+
+      before do
+        disable_sfdc_client if defined?(disable_sfdc_client)
+        allow(OXPosthog).to receive(:log)
+        controller.sign_in! user
+      end
+
+      it 'is sent once when the CS form sets requested_cs_verification_at' do
+        post :educator_complete_profile, params: { signup: signup_params.merge(is_cs_form: 'true', school_issued_email: 'prof@school.edu') }
+
+        expect(user.reload.requested_cs_verification_at).to be_present
+        expect(OXPosthog).to have_received(:log).with(kind_of(User), 'educator_cs_review_requested', anything).once
+      end
+
+      it 'is not sent for a normal profile submission' do
+        post :educator_complete_profile, params: { signup: signup_params }
+
+        expect(user.reload.requested_cs_verification_at).to be_nil
+        expect(OXPosthog).not_to have_received(:log).with(anything, 'educator_cs_review_requested', anything)
+      end
+
+      it 'is not sent when the CS form fails validation' do
+        post :educator_complete_profile, params: {
+          signup: signup_params.merge(is_cs_form: 'true', school_issued_email: 'prof@school.edu', educator_specific_role: 'bogus')
+        }
+
+        expect(OXPosthog).not_to have_received(:log).with(anything, 'educator_cs_review_requested', anything)
+      end
+
+      it 'is not sent when the pending page is viewed' do
+        user.update!(is_educator_pending_cs_verification: true)
+
+        get :educator_pending_cs_verification
+
+        expect(OXPosthog).not_to have_received(:log).with(anything, 'educator_cs_review_requested', anything)
+      end
+    end
+
     describe 'GET #educator_profile_form exit_signup_if_steps_complete' do
       # `is_educator_pending_cs_verification` is only cleared automatically by
       # `advance_faculty_status!`; a direct admin edit of faculty_status (a
