@@ -139,6 +139,16 @@ Three traps, all of which cost real debugging time:
 
 `record_last_seen` (same file) is the activity counterpart, wired as a `before_action` on `ActionController::Base` in `config/initializers/controllers.rb` rather than on `ApplicationController` -- `OpenStax::Api::V1::ApiController` serves `/api/user` (hit on every osweb/REX page load) and inherits from `ActionController::Base` only, so that is the one hook reaching both. It stamps `users.last_seen_at` at most once per UTC day, via `update_column`, swallowing write errors for the same reason `sign_in!` does. Two traps: that ApiController **undef's `current_user`** to force API code onto `current_api_user`, so the method falls back to `current_session_user`, its pre-undef alias -- and `respond_to?` needs the `true` argument, because some controllers (`ExternalUserCredentialsController`) override `current_user` as *protected* rather than undef it. It also skips impersonated sessions: `sign_in!` sets `session[:impersonated]` whenever `record_login` is false, so admin "become" can't write a visit date onto the user being debugged. It must stay **ahead of** `complete_signup_profile` in the callback chain, whose redirect halts the chain for `is_needs_profile?` users.
 
+### PostHog events
+- Controllers call `log_posthog(user, event, props)` (or `log_posthog_anonymous`) from `ApplicationController`. It adds `client_app`, `return_to` and `$session_id` to the props. Everything else (handlers, jobs, rake tasks) calls `OXPosthog.log` directly.
+- `return_to` is the host plus first path segment of the stored `r=` URL (`openstax.org/books`). Never the query string or deeper path. `$session_id` is sent only with analytics consent.
+- `OXPosthog.log` returns early in the test env, so specs stub `OXPosthog` (`allow(OXPosthog).to receive(:log)`).
+- An event that must fire once per account uses a `claim_*_capture!` column on `users` (`signup_done_captured_at`, `email_verified_captured_at`). The claim is an atomic conditional UPDATE, so concurrent requests can't both win. Gate the `log_posthog` call on it.
+- Students' person properties leave out `email`, `name` and the Salesforce contact and lead IDs. Those four are not computed for students.
+- Every event also carries `$release_id` (from `RELEASE_VERSION`) when it is set.
+- School `group_identify` is sent at most once per 24 hours per process unless the school's properties change.
+- The gem queues events and sends them from a background thread. `config/initializers/posthog.rb` registers `at_exit { OXPosthog.shutdown }` to flush the queue (3 s limit) when a Puma worker, rake task or job worker exits.
+
 ### Admin console
 Bootstrap 3, its own `admin` layout and `admin.scss` bundle. Per-screen styles live in their own partial (`_admin_user_details.scss`, `_admin_security_log.scss`) with a single `@import` in `admin.scss`, so two people editing different screens don't collide in one file.
 
