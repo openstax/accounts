@@ -34,6 +34,17 @@ describe Admin::UsersController, type: :controller do
       expect(user).to be_college
       expect(user.identity.authenticate('si4eeSai')).to eq user.identity
     end
+
+    it 'sends educator_faculty_status_changed once with source admin' do
+      allow(OXPosthog).to receive(:log)
+
+      put :update, params: { id: user.id, user: { faculty_status: 'rejected_faculty' } }
+
+      expect(OXPosthog).to have_received(:log).once.with(
+        user, 'educator_faculty_status_changed',
+        from: User::NO_FACULTY_INFO, to: User::REJECTED_FACULTY, source: 'admin'
+      )
+    end
   end
 
   describe 'PUT #update self-reported school' do

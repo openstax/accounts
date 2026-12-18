@@ -522,6 +522,19 @@ module Newflow
         expect(OXPosthog).to have_received(:log).with(kind_of(User), 'educator_cs_review_requested', anything).once
       end
 
+      it 'sends educator_faculty_status_changed with source cs_form when the form moves the status' do
+        user.update!(faculty_status: User::REJECTED_BY_SHEERID)
+
+        post :educator_complete_profile, params: {
+          signup: signup_params.merge(is_cs_form: 'true', school_issued_email: 'prof@school.edu')
+        }
+
+        expect(OXPosthog).to have_received(:log).once.with(
+          kind_of(User), 'educator_faculty_status_changed',
+          from: User::REJECTED_BY_SHEERID, to: User::PENDING_FACULTY, source: 'cs_form'
+        )
+      end
+
       it 'is not sent for a normal profile submission' do
         post :educator_complete_profile, params: { signup: signup_params }
 

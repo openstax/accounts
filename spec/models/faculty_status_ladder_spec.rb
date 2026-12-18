@@ -134,7 +134,7 @@ describe User, '#advance_faculty_status!' do
   end
 
   it 'does not send educator_faculty_status_changed for a refused downgrade' do
-    user.update!(faculty_status: User::CONFIRMED_FACULTY)
+    user.update_column(:faculty_status, User::CONFIRMED_FACULTY)
 
     user.advance_faculty_status!(User::INCOMPLETE_SIGNUP, source: :accounts)
 
@@ -198,3 +198,61 @@ describe User, '#advance_faculty_status!' do
                                           :faculty_status_downgrade_refused])).to be_empty
   end
 end
+
+describe User, 'educator_faculty_status_changed for every committed change' do
+  let(:user) { FactoryBot.create(:user, role: User::INSTRUCTOR_ROLE, faculty_status: User::INCOMPLETE_SIGNUP) }
+
+  before { allow(OXPosthog).to receive(:log) }
+
+  it 'sends nothing when a user is created' do
+    FactoryBot.create(:user, role: User::INSTRUCTOR_ROLE, faculty_status: User::PENDING_FACULTY)
+
+    expect(OXPosthog).not_to have_received(:log).with(anything, 'educator_faculty_status_changed', anything)
+  end
+
+  it 'sends a plain change with a nil source' do
+    user.update!(faculty_status: User::PENDING_FACULTY)
+
+    expect(OXPosthog).to have_received(:log).once.with(
+      user, 'educator_faculty_status_changed',
+      from: User::INCOMPLETE_SIGNUP, to: User::PENDING_FACULTY, source: nil
+    )
+  end
+
+  it 'sends nothing when other columns change but faculty_status does not' do
+    user.update!(first_name: 'Changed')
+
+    expect(OXPosthog).not_to have_received(:log)
+  end
+
+  it 'sends one event with the first from and the final to for two changes in a transaction' do
+    ActiveRecord::Base.transaction do
+      user.update!(faculty_status: User::PENDING_SHEERID)
+      user.update!(faculty_status: User::PENDING_FACULTY)
+    end
+
+    expect(OXPosthog).to have_received(:log).once.with(
+      user, 'educator_faculty_status_changed',
+      from: User::INCOMPLETE_SIGNUP, to: User::PENDING_FACULTY, source: nil
+    )
+  end
+
+  it 'sends nothing when the status changes and changes back in one transaction' do
+    ActiveRecord::Base.transaction do
+      user.update!(faculty_status: User::PENDING_FACULTY)
+      user.update!(faculty_status: User::INCOMPLETE_SIGNUP)
+    end
+
+    expect(OXPosthog).not_to have_received(:log)
+  end
+
+  it 'does not carry a source over to a later change' do
+    user.faculty_status_source = 'admin'
+    user.update!(faculty_status: User::PENDING_FACULTY)
+    user.update!(faculty_status: User::REJECTED_FACULTY)
+
+    expect(OXPosthog).to have_received(:log).with(user, 'educator_faculty_status_changed', hash_including(source: 'admin')).once
+    expect(OXPosthog).to have_received(:log).with(user, 'educator_faculty_status_changed', hash_including(source: nil)).once
+  end
+end
+

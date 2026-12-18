@@ -18,6 +18,17 @@ module Newflow
         )
       end
 
+      it 'sends educator_faculty_status_changed with source signup_role_switch' do
+        allow(OXPosthog).to receive(:log)
+
+        described_class.call(user: user)
+
+        expect(OXPosthog).to have_received(:log).once.with(
+          kind_of(User), 'educator_faculty_status_changed',
+          from: User::PENDING_FACULTY, to: User::REJECTED_FACULTY, source: 'signup_role_switch'
+        )
+      end
+
       it 'makes them a student and clears every educator flag' do
         result = described_class.call(user: user)
 
@@ -72,6 +83,18 @@ module Newflow
 
     context 'student switching to educator' do
       let(:user) { FactoryBot.create(:user, role: User::STUDENT_ROLE) }
+
+      it 'sends educator_faculty_status_changed with source signup_role_switch' do
+        allow(UpdateExistingSalesforceLead).to receive(:perform_later)
+        allow(OXPosthog).to receive(:log)
+
+        described_class.call(user: user)
+
+        expect(OXPosthog).to have_received(:log).once.with(
+          kind_of(User), 'educator_faculty_status_changed',
+          from: User::NO_FACULTY_INFO, to: User::INCOMPLETE_SIGNUP, source: 'signup_role_switch'
+        )
+      end
 
       it 'makes them an instructor with an incomplete signup' do
         allow(UpdateExistingSalesforceLead).to receive(:perform_later)

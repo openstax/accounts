@@ -80,6 +80,9 @@ class User < ApplicationRecord
     }
   )
 
+  attr_accessor(:faculty_status_source)
+
+  after_update(:record_faculty_status_change, if: :saved_change_to_faculty_status?)
   after_commit(:send_faculty_status_changed_event)
   after_rollback(:clear_faculty_status_changed_event)
 
@@ -392,13 +395,8 @@ class User < ApplicationRecord
 
     attrs = { faculty_status: to }
     attrs[:is_educator_pending_cs_verification] = false if FacultyStatusLadder::RANK[to] == FacultyStatusLadder::TERMINAL_RANK
-    @faculty_status_changed_event = { from: from, to: to, source: source.to_s }
-    begin
-      update!(attrs)
-    rescue StandardError
-      @faculty_status_changed_event = nil
-      raise
-    end
+    self.faculty_status_source = source
+    update!(attrs)
     SecurityLog.create!(user: self, event_type: :faculty_status_advanced, event_data: data)
     true
   end
@@ -577,14 +575,23 @@ class User < ApplicationRecord
     end
   end
 
-  # A failed save runs no after_rollback callback, which is why the rescue in
-  # advance_faculty_status! clears the event too.
+  # Keeps the first `from` of a transaction so two changes send one event.
+  def record_faculty_status_change
+    @faculty_status_changed_event = {
+      from: @faculty_status_changed_event&.fetch(:from) || faculty_status_before_last_save,
+      to: faculty_status,
+      source: faculty_status_source&.to_s
+    }
+  end
+
   def send_faculty_status_changed_event
-    event, @faculty_status_changed_event = @faculty_status_changed_event, nil
-    OXPosthog.log(self, 'educator_faculty_status_changed', event) if event
+    event = @faculty_status_changed_event
+    clear_faculty_status_changed_event
+    OXPosthog.log(self, 'educator_faculty_status_changed', event) if event && event[:from] != event[:to]
   end
 
   def clear_faculty_status_changed_event
     @faculty_status_changed_event = nil
+    self.faculty_status_source = nil
   end
 end
