@@ -41,8 +41,9 @@ class ApplicationController < ActionController::Base
     Sentry.set_user(uuid: current_user.uuid)
   end
 
-  # client_app (the OAuth app that sent the user here, from the session) rides
-  # along on every event so funnels can be segmented by originating product.
+  # client_app (the OAuth app that sent the user here, from the session) and
+  # return_to (host and first path segment of the stored `r=` URL) ride along
+  # on every event so funnels can be segmented by originating product.
   # $session_id ties the event to the visit it came from. Explicit extra_props
   # values win over both.
   def log_posthog(user, event, extra_props = {})
@@ -61,7 +62,16 @@ class ApplicationController < ActionController::Base
   POSTHOG_SESSION_ID_REGEX = /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i
 
   def posthog_browser_props
-    { client_app: get_client_app&.name }.compact.merge(posthog_session_props)
+    { client_app: get_client_app&.name, return_to: posthog_return_to }.compact.merge(posthog_session_props)
+  end
+
+  def posthog_return_to
+    uri = Addressable::URI.parse(stored_url)
+    return if uri.nil? || uri.host.blank?
+
+    [uri.host, uri.path.to_s.split('/').reject(&:blank?).first].compact.join('/')
+  rescue Addressable::URI::InvalidURIError
+    nil
   end
 
   def posthog_session_props

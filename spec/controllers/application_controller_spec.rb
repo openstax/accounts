@@ -137,6 +137,49 @@ describe ApplicationController, type: :controller do
       expect(logged_props).to include('$session_id': session_id, client_app: 'Tutor')
     end
 
+    context 'return_to' do
+      def stub_stored_url(url)
+        allow(controller).to receive(:stored_url).and_return(url)
+        controller.send(:log_posthog, user, 'ev')
+      end
+
+      it 'sends the host and first path segment' do
+        stub_stored_url('https://openstax.org/books/biology-2e/pages/1-introduction')
+
+        expect(logged_props).to include(return_to: 'openstax.org/books')
+      end
+
+      it 'sends only the host for a bare host' do
+        stub_stored_url('https://assignable.openstax.org')
+
+        expect(logged_props).to include(return_to: 'assignable.openstax.org')
+      end
+
+      it 'drops the query string and fragment' do
+        stub_stored_url('https://openstax.org/books?token=secret#frag')
+
+        expect(logged_props).to include(return_to: 'openstax.org/books')
+      end
+
+      it 'is omitted without a stored url' do
+        stub_stored_url(nil)
+
+        expect(logged_props).not_to have_key(:return_to)
+      end
+
+      it 'is omitted when the url does not parse' do
+        stub_stored_url('http://exa mple.com:bad port/x')
+
+        expect(logged_props).not_to have_key(:return_to)
+      end
+
+      it 'is omitted for a relative url with no host' do
+        stub_stored_url('/books/foo')
+
+        expect(logged_props).not_to have_key(:return_to)
+      end
+    end
+
     it 'lets explicit extra props win' do
       controller.send(:log_posthog, user, 'ev', '$session_id': 'explicit', client_app: 'Mine')
 
