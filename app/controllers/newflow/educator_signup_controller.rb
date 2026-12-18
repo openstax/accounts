@@ -183,6 +183,7 @@ module Newflow
             expected_start_semester: user.expected_start_semester
           })
           security_log(:user_profile_complete, { user: user })
+          log_posthog(user, 'educator_cs_review_requested') if @handler_result.outputs.requested_cs_review
           clear_incomplete_educator
 
           if user.is_educator_pending_cs_verification?
