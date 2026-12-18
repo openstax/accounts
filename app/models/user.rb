@@ -218,21 +218,19 @@ class User < ApplicationRecord
     source_application&.name&.downcase&.include?('tutor')
   end
 
-  # `user_signup_done` is the headline signup-health metric, but the signup-done
-  # page it fires from is an ordinary GET: a revisit, a browser back-navigation
-  # or a second pass through signup renders it again, so a per-render capture
-  # counts visits rather than accounts. This claims the capture for the account
-  # exactly once -- the conditional UPDATE only matches while the column is
-  # still NULL, so concurrent renders can't both win it -- and returns whether
-  # this request is the one that should send the event. It deliberately skips
+  # `user_signup_done` and the `*_verified_email` events fire from requests that
+  # can repeat for one account (a signup-done revisit, a double-submitted PIN
+  # form, concurrent requests), so a per-request capture counts requests rather
+  # than accounts. A claim is a conditional UPDATE that only matches while the
+  # column is NULL, so concurrent requests can't both win it. It skips
   # validations and `updated_at`, like `sign_in!`'s login stamp, and swallows a
-  # write failure: bookkeeping must never break the page.
+  # write failure (returning false): bookkeeping must never break the page.
   def claim_signup_done_capture!
-    User.where(id: id, signup_done_captured_at: nil)
-        .update_all(signup_done_captured_at: Time.current) == 1
-  rescue StandardError => e
-    Rails.logger.error("Failed to claim signup_done capture for user #{id}: #{e.message}")
-    false
+    claim_capture!(:signup_done_captured_at)
+  end
+
+  def claim_email_verified_capture!
+    claim_capture!(:email_verified_captured_at)
   end
 
   def self.username_is_valid?(username)
@@ -510,6 +508,13 @@ class User < ApplicationRecord
   end
 
   protected
+
+  def claim_capture!(column)
+    User.where(id: id, column => nil).update_all(column => Time.current) == 1
+  rescue StandardError => e
+    Rails.logger.error("Failed to claim #{column} for user #{id}: #{e.message}")
+    false
+  end
 
   def make_first_user_an_admin
     return if Rails.env.production? || Rails.env.test?
