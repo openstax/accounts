@@ -520,17 +520,6 @@ class User < ApplicationRecord
 
   protected
 
-  # A failed save runs no after_rollback callback, which is why the rescue in
-  # advance_faculty_status! clears the event too.
-  def send_faculty_status_changed_event
-    event, @faculty_status_changed_event = @faculty_status_changed_event, nil
-    OXPosthog.log(self, 'educator_faculty_status_changed', event) if event
-  end
-
-  def clear_faculty_status_changed_event
-    @faculty_status_changed_event = nil
-  end
-
   def make_first_user_an_admin
     return if Rails.env.production? || Rails.env.test?
     self.is_administrator = true if User.count == 0
@@ -588,4 +577,14 @@ class User < ApplicationRecord
     end
   end
 
+  # A failed save runs no after_rollback callback, which is why the rescue in
+  # advance_faculty_status! clears the event too.
+  def send_faculty_status_changed_event
+    event, @faculty_status_changed_event = @faculty_status_changed_event, nil
+    OXPosthog.log(self, 'educator_faculty_status_changed', event) if event
+  end
+
+  def clear_faculty_status_changed_event
+    @faculty_status_changed_event = nil
+  end
 end
