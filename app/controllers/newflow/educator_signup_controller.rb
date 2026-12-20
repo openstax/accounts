@@ -10,8 +10,8 @@ module Newflow
         educator_change_signup_email_form
         educator_change_signup_email
         educator_email_verification_form
-        educator_email_verification_form_updated_email
         educator_verify_email_by_pin
+        educator_resend_signup_email
       ]
     )
     before_action(:newflow_authenticate_user!, only: %i[
@@ -73,7 +73,10 @@ module Newflow
           user: unverified_user,
           email_address: unverified_email_address,
           success: lambda {
-            redirect_to(educator_email_verification_form_updated_email_path)
+            after_signup_email_change(
+              verification_form_path: educator_email_verification_form_path,
+              resend_posthog_event: 'educator_resent_signup_email'
+            )
           },
           failure: lambda {
             @email = unverified_email_address.value
@@ -89,11 +92,6 @@ module Newflow
     def educator_email_verification_form
       @total_steps = 4
       @first_name = unverified_user.first_name
-      @email = unverified_email_address.value
-    end
-
-    def educator_email_verification_form_updated_email
-      @total_steps = 4
       @email = unverified_email_address.value
     end
 
@@ -114,9 +112,19 @@ module Newflow
           @first_name = unverified_user.first_name
           @email = unverified_email_address.value
           security_log(:educator_verify_email_failed, email: @email)
-          log_posthog(unverified_user, 'educator_verified_email_failed', { role: unverified_user.role })
+          log_posthog(unverified_user, 'educator_verified_email_failed', {
+            role: unverified_user.role,
+            reason: pin_failure_reason(@handler_result.errors)
+          })
           render(:educator_email_verification_form)
         }
+      )
+    end
+
+    def educator_resend_signup_email
+      resend_signup_email(
+        verification_form_path: educator_email_verification_form_path,
+        posthog_event: 'educator_resent_signup_email'
       )
     end
 
@@ -214,7 +222,7 @@ module Newflow
 
     def exit_signup_if_steps_complete
       case true
-      when current_user.is_educator_pending_cs_verification? && (!current_user.confirmed_faculty? || !current_user.rejected_faculty?)
+      when current_user.is_educator_pending_cs_verification? && !(current_user.confirmed_faculty? || current_user.rejected_faculty?)
         redirect_to(educator_pending_cs_verification_path)
       when (current_user.confirmed_faculty? || current_user.rejected_faculty?) && current_user.is_profile_complete?
         redirect_back(fallback_location: profile_newflow_path)
@@ -231,8 +239,14 @@ module Newflow
 
     def store_sheerid_verification_for_user
       if sheerid_provided_verification_id_param.present? && current_user.sheerid_verification_id.blank?
-        # create the verification object - this is verified later in SheeridWebhook
-        SheeridVerification.find_or_initialize_by(verification_id: sheerid_provided_verification_id_param)
+        # Persist a placeholder row -- the webhook fills in the real details
+        # later, but the admin panel and user-resolution-by-verification-id
+        # need a row to exist as soon as we know the id.
+        SheeridVerification.find_or_create_by!(
+          verification_id: sheerid_provided_verification_id_param
+        ) do |verification|
+          verification.current_step = 'pending'
+        end
 
         # update the user
         current_user.update!(sheerid_verification_id: sheerid_provided_verification_id_param)

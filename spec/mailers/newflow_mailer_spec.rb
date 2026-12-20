@@ -14,7 +14,36 @@ module Newflow
                         confirmation_pin: pin
     }
 
+    describe 'when SES rejects the request as malformed' do
+      before do
+        allow_any_instance_of(Mail::Message).to receive(:deliver).and_raise(
+          Aws::SES::Errors::InvalidParameterValue.new(nil, 'Local address contains control or whitespace')
+        )
+      end
+
+      it 'reports a warning to Sentry instead of raising so the job is not retried' do
+        expect(Sentry).to receive(:capture_exception).with(
+          instance_of(Aws::SES::Errors::InvalidParameterValue),
+          hash_including(level: :warning)
+        )
+
+        expect {
+          NewflowMailer.signup_email_confirmation(email_address: email, show_pin: true).deliver_now
+        }.not_to raise_error
+      end
+    end
+
     describe 'sends email confirmation' do
+      it 'has a plain-text alternative alongside the HTML, for spam filters and text-only clients' do
+        mail = NewflowMailer.signup_email_confirmation(email_address: email)
+
+        expect(mail.html_part.body.decoded).to include('Welcome to OpenStax!')
+        expect(mail.text_part.body.decoded).to include("Your PIN is: #{pin}")
+        expect(mail.text_part.body.decoded).to include(confirm_url)
+        expect(mail.text_part.body.decoded).to include(email.value)
+        expect(mail.attachments['openstax-logo.png']).to be_inline
+      end
+
       it 'has basic header and from info and greeting' do
         mail = NewflowMailer.signup_email_confirmation email_address: email
 
@@ -54,6 +83,8 @@ module Newflow
           expect(mail.subject).to eq("[OpenStax] Confirm your email address")
           expect(mail.body.encoded).to include("<a href=\"#{confirm_url}\"")
           expect(mail.body.encoded).not_to include("use your pin: <b id='pin'>#{pin}</b>")
+          expect(mail.text_part.body.decoded).not_to include(pin)
+          expect(mail.text_part.body.decoded).to include(confirm_url)
         end
       end
     end
