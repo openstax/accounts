@@ -280,4 +280,3 @@ describe User, 'educator_faculty_status_changed for every committed change' do
     expect(OXPosthog).to have_received(:log).with(user, 'educator_faculty_status_changed', hash_including(source: nil)).once
   end
 end
-
