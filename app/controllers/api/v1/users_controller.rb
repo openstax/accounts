@@ -236,6 +236,9 @@ class Api::V1::UsersController < Api::V1::ApiController
       status = result.errors.any? { |error| error.code == :invalid_input } ? :unprocessable_entity : :conflict
       render json: { errors: result.errors }, status: status
     else
+      if result.outputs.created
+        OXPosthog.log(result.outputs.user, 'user_created_by_app', client_app: payload.application&.name)
+      end
       token = get_sso_token(payload.application, result.outputs.user) if payload.sso.present?
 
       respond_with result.outputs.user, represent_with: Api::V1::FindOrCreateUserRepresenter,
@@ -270,6 +273,7 @@ class Api::V1::UsersController < Api::V1::ApiController
 
     if model.valid?
       ExternalId.import [ model ], on_duplicate_key_ignore: true
+      OXPosthog.log(model.user, 'user_external_id_added', client_app: current_api_user.application&.name)
     elsif model.errors.any? { |e| e.type != :taken }
       return render_api_errors(model.errors)
     end
