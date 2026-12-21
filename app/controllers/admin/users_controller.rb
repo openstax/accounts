@@ -159,7 +159,10 @@ module Admin
       @user.is_test = params[:user][:is_test]
       @user.opt_out_of_cookies = params[:user][:opt_out_of_cookies]
       @user.role = params[:user][:role] if params[:user][:role]
-      @user.faculty_status = params[:user][:faculty_status] if params[:user][:faculty_status]
+      if params[:user][:faculty_status]
+        @user.faculty_status_source = 'admin'
+        @user.faculty_status = params[:user][:faculty_status]
+      end
       @user.school_type = params[:user][:school_type] if params[:user][:school_type]
       @user.school_location = params[:user][:school_location] if params[:user][:school_location]
       @user.is_kip = params[:user][:is_kip]

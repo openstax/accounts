@@ -18,7 +18,9 @@ class FindOrCreateUser
 
   def exec(options)
     # output either the found unclaimed user or a freshly created one
-    outputs.user = find_user(options) || create_user(options)
+    found_user = find_user(options)
+    outputs.user = found_user || create_user(options)
+    outputs.created = found_user.nil?
   end
 
   # Attempt to find a user by either the external_id or email address
