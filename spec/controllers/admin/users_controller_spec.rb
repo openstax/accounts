@@ -98,6 +98,34 @@ describe Admin::UsersController, type: :controller do
       expect(user.reload.first_name).not_to eq 'Malik'
       expect(user.email_addresses).to be_empty
     end
+
+    it 'does not list an email address that a later failed step rolled back' do
+      allow(OpenStax::Salesforce::Remote::Contact).to receive(:find).and_return(nil)
+
+      put :update, params: {
+        id: user.id,
+        user: { email_address: 'malik@example.org', salesforce_contact_id: '003000000000001' }
+      }
+
+      expect_edit_page_with "Can't find a Salesforce contact"
+      expect(user.reload.email_addresses).to be_empty
+      expect(Capybara.string(response.body)).not_to have_css('li', text: 'malik@example.org')
+    end
+
+    it 'still offers to remove external uuids that a later failed step rolled back' do
+      user.external_uuids.create!(uuid: SecureRandom.uuid)
+      allow(UpdateSelfReportedSchool).to receive(:call)
+        .and_return(double(errors: [double(translate: 'no such school')]))
+
+      put :update, params: {
+        id: user.id,
+        user: { keep_external_uuids: '0', self_reported_school: 'Rice University' }
+      }
+
+      expect_edit_page_with 'Failed to update self-reported school'
+      expect(user.external_uuids.reload).to be_present
+      expect(response.body).to include('Legacy External authentications?')
+    end
   end
 
   describe 'PUT #update self-reported school' do

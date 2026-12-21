@@ -19,34 +19,18 @@ module Admin
     end
 
     def update
-      User.transaction do
-        was_administrator = @user.is_administrator
-        old_updated_at = @user.updated_at
-
-        respond_to do |format|
-          if change_user_password && add_email_to_user && change_salesforce_contact &&
-             update_user && update_self_reported_school
-            @user.touch if @user.updated_at == old_updated_at
-            security_log :user_updated_by_admin, user_id: params[:id], username: @user.username,
-                                                user_params: request.filtered_parameters['user']
-
-            security_log :admin_created, user_id: params[:id], username: @user.username \
-              if @user.is_administrator && !was_administrator
-            security_log :admin_deleted, user_id: params[:id], username: @user.username \
-              if !@user.is_administrator && was_administrator
-
-            security_log :trusted_launch_removed, user_id: params[:id], username: @user.username \
-              if params[:user][:keep_external_uuids] == '0'
-
-            format.html { redirect_to edit_admin_user_path(@user),
-                          notice: 'User profile was successfully updated.' }
+      respond_to do |format|
+        format.html do
+          if apply_update
+            redirect_to edit_admin_user_path(@user), notice: 'User profile was successfully updated.'
           else
-            # The steps before the failed one have already written to the database.
-            format.html do
-              flash.delete(:notice)
-              render action: "edit"
-              raise ActiveRecord::Rollback
-            end
+            flash.delete(:notice)
+            # The rollback deleted rows these loaded lists still show, and
+            # restored the external uuids update_user had removed from them.
+            @user.email_addresses.reset
+            @user.contact_infos.reset
+            @user.external_uuids.reset
+            render action: "edit"
           end
         end
       end
@@ -83,6 +67,33 @@ module Admin
 
     def get_user
       @user = User.find(params[:id])
+    end
+
+    # A failed step rolls back the steps before it, so a rejected email can't
+    # leave a new password saved. Returns nil when it rolled back.
+    def apply_update
+      was_administrator = @user.is_administrator
+      old_updated_at = @user.updated_at
+
+      User.transaction do
+        raise ActiveRecord::Rollback unless change_user_password && add_email_to_user &&
+                                            change_salesforce_contact && update_user &&
+                                            update_self_reported_school
+
+        @user.touch if @user.updated_at == old_updated_at
+        security_log :user_updated_by_admin, user_id: params[:id], username: @user.username,
+                                            user_params: request.filtered_parameters['user']
+
+        security_log :admin_created, user_id: params[:id], username: @user.username \
+          if @user.is_administrator && !was_administrator
+        security_log :admin_deleted, user_id: params[:id], username: @user.username \
+          if !@user.is_administrator && was_administrator
+
+        security_log :trusted_launch_removed, user_id: params[:id], username: @user.username \
+          if params[:user][:keep_external_uuids] == '0'
+
+        true
+      end
     end
 
     def add_email_to_user
