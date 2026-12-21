@@ -116,7 +116,7 @@ describe PushUserActivityToSalesforce, type: :routine do
         expect(remote).to receive(:where) do |args|
           uuids = Array(args[:name])
           expect(uuids).not_to include(placeholder_student.uuid)
-          []
+          double(order: [])
         end
         allow(remote).to receive(:new).and_return(double(save!: true, id: 'a0REALSCHOOL'))
 
