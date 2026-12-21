@@ -254,5 +254,8 @@ The 2026 redesign (Claude Design project "Accounts Redesign") reshaped signup + 
 ### Parallel test runs
 `config/database.yml` honors `OXA_DEV_DB`/`OXA_TEST_DB`. Concurrent rspec runs (multiple worktrees/agents) MUST each use a unique `OXA_TEST_DB=ox_accounts_test_<name>` (`rake db:create db:schema:load` first) — sharing the default test DB causes deadlocks and can corrupt `db/schema.rb` via out-of-sync `db:migrate` dumps. Feature specs disable Chrome's password manager in `spec/rails_helper.rb` (`CHROME_TEST_PREFS`); without it, the second login in a shared browser session silently loses its password field.
 
+### Migrations on busy tables
+`ALTER TABLE` takes an exclusive lock, and while it waits for one, every later query on that table queues behind it. Column changes on `users` or `schools` start with `execute "SET LOCAL lock_timeout = '5s'"` in both `up` and `down`, so a long transaction open during a deploy fails the migration after 5 seconds instead of stalling logins; rerun the deploy. Indexes on those tables use `algorithm: :concurrently`, and a failed concurrent build leaves an invalid index that `if_not_exists` will keep, so drop an invalid leftover first (`20261112000200` shows how).
+
 ### Migration timestamps on long-lived branches
 CI's `migrations` job builds the database from the base branch's schema, and `ActiveRecord::Schema.define(version:)` calls `assume_migrated_upto_version`, which marks every migration older than that version as already applied. A long-lived branch whose migrations predate main's current schema version will have them silently skipped rather than run — check a branch's migration timestamps against main's `db/schema.rb` `version:` before merging, and renumber forward if they're behind.
