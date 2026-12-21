@@ -28,6 +28,8 @@ RAISE=true rspec                        # don't rescue exceptions in feature spe
 ```
 Feature specs use Selenium Manager (built into `selenium-webdriver` ≥ 4.11) to resolve chromedriver — no `webdrivers` gem, no manual driver install; Chrome must be present. Use `bundle exec rspec` (bare `rspec` can hit a date-gem activation clash). Note: no specs currently carry the `speed:slow` tag, so `spec:slow` is a no-op and `spec:fast` runs everything.
 
+Rake tasks read `DRY_RUN` and `UNDO` through `EnvUtilities.flag`: `true`/`1`/`yes`/`y`/`on` are on, unset/empty/`false`/`0`/`no`/`n`/`off` are off (case-insensitive), and any other value (a typo like `ture`) aborts the task before it writes anything.
+
 ### Background jobs
 Jobs run inline in development by default. To run them out-of-process, set `USE_REAL_BACKGROUND_JOBS=true` in `.env` and start the worker: `bin/rake jobs:work`.
 

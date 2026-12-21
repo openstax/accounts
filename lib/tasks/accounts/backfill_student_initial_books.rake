@@ -3,7 +3,7 @@ namespace :accounts do
   # rake accounts:backfill_student_initial_books
   # DRY_RUN=true rake accounts:backfill_student_initial_books
   task backfill_student_initial_books: :environment do
-    dry_run = ActiveModel::Type::Boolean.new.cast(ENV['DRY_RUN']) || false
+    dry_run = EnvUtilities.flag('DRY_RUN')
     stats = BackfillStudentInitialBooks.call(dry_run: dry_run)
 
     puts "#{dry_run ? 'DRY RUN, nothing written. ' : ''}Done:"
