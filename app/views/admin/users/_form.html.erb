@@ -7,21 +7,39 @@
       $(this).replaceWith(xhr.responseText);
     });
 
-    const renderApplicationUser = (app_id, app_name, roles, index) => $('#application-users-list').append(`
-      <li data-app-id="${app_id}" style="margin-left: 20px;">
-        <input type="hidden" name="application_users[${index}][application_id]" value="${app_id}" />
-        ${app_name} |
+    // App names and roles are set as text and attributes, never parsed as HTML.
+    const renderApplicationUser = (app_id, app_name, roles, index) => {
+      const item = $(`
+        <li style="margin-left: 20px;">
+          <input type="hidden" class="application-user-id" />
+          <span class="application-user-name"></span> |
 
-        <label for="application_users[${index}][roles]">Roles: </label>
+          <label>Roles: </label>
 
-        <input type="text" name="application_users[${index}][roles]" value="${roles}" /> |
+          <input type="text" class="application-user-roles" /> |
 
-        <a href="#" data-confirm="Are you sure you want to remove &quot;${app_name}&quot;?"
-          onclick="event.preventDefault(); $('li[data-app-id=&quot;${app_id}&quot;]').remove();">
-          <span class="fa fa-trash" aria-hidden="false"/>
-        </a>
-      </li>
-    `);
+          <a href="#" class="application-user-remove">
+            <span class="fa fa-trash" aria-hidden="false"></span>
+          </a>
+        </li>
+      `);
+      item.attr('data-app-id', app_id);
+      item.find('.application-user-id')
+        .attr('name', `application_users[${index}][application_id]`)
+        .attr('value', app_id);
+      item.find('.application-user-name').text(app_name);
+      item.find('label').attr('for', `application_users[${index}][roles]`);
+      item.find('.application-user-roles')
+        .attr('name', `application_users[${index}][roles]`)
+        .attr('value', roles);
+      item.find('.application-user-remove')
+        .attr('data-confirm', `Are you sure you want to remove "${app_name}"?`)
+        .on('click', (event) => {
+          event.preventDefault();
+          item.remove();
+        });
+      $('#application-users-list').append(item);
+    };
 
     const applicationOnChange = () => {
       const enabled = $('#add-application-select').val() && $(`#application-users-list input[type=\"hidden\"][name*=\"application_id\"][value=\"${$('#add-application-select').val()}\"]`).length === 0;
@@ -458,15 +476,14 @@
         <%= f.label :apps, class: "col-sm-2 control-label" %>
         <ul id="application-users-list" class="col-sm-10 form-control-static">
         <% @user.application_users.includes(:application).each_with_index do |app_user, index| %>
-          <% app_name = app_user.application.name %>
-          <%= raw(
-            "<script type=\"text/javascript\">$(() => renderApplicationUser(
-              #{app_user.application_id},
-              \"#{app_name}\",
-              \"#{app_user.roles.join(', ')}\",
-              #{index}
-            ));</script>"
-          ) %>
+          <%= javascript_tag do %>
+            $(() => renderApplicationUser(
+              <%= app_user.application_id.to_json %>,
+              <%= raw app_user.application.name.to_json %>,
+              <%= raw app_user.roles.join(', ').to_json %>,
+              <%= index.to_json %>
+            ));
+          <% end %>
         <% end %>
         </ul>
       </div>

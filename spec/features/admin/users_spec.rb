@@ -85,6 +85,34 @@ feature 'Admin user pages', js: true do
         @target_user = create_user('target_user')
       end
 
+      it 'lists app names as text and saves an app added from the picker' do
+        listed = FactoryBot.create(:doorkeeper_application, name: '<b>Listed</b> App')
+        FactoryBot.create(:application_user, user: @target_user, application: listed, roles: ['student'])
+        picked = FactoryBot.create(:doorkeeper_application, name: '<i>Picked</i> App')
+
+        visit "/admin/users/#{@target_user.id}/edit"
+
+        within('#application-users-list') do
+          expect(page).to have_text('<b>Listed</b> App')
+          expect(page).to have_no_css('b')
+          expect(page).to have_field('application_users[0][roles]', with: 'student')
+        end
+
+        select '<i>Picked</i> App', from: 'add-application-select'
+        click_button 'Add Application'
+
+        within('#application-users-list') do
+          expect(page).to have_text('<i>Picked</i> App')
+          expect(page).to have_no_css('i')
+        end
+
+        click_button 'Save'
+
+        expect(page).to have_content('User profile was successfully updated.')
+        expect(@target_user.application_users.reload.map(&:application_id))
+          .to contain_exactly(listed.id, picked.id)
+      end
+
       it 'shows the self-reported "other" role name' do
         @target_user.update_attribute(:other_role_name, 'Curriculum Coordinator')
 
