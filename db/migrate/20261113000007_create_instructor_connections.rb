@@ -1,6 +1,7 @@
 class CreateInstructorConnections < ActiveRecord::Migration[6.1]
   # if_not_exists: databases that ran this under an earlier version number already have it.
-  def change
+  def up
+    execute "SET LOCAL lock_timeout = '5s'"
     create_table :instructor_connections, if_not_exists: true do |t|
       t.references :student, null: false, foreign_key: { to_table: :users }
       t.references :instructor, foreign_key: { to_table: :users }
@@ -24,5 +25,10 @@ class CreateInstructorConnections < ActiveRecord::Migration[6.1]
 
     add_index :instructor_connections, [:student_id, :instructor_id], if_not_exists: true
     add_index :instructor_connections, :status, if_not_exists: true
+  end
+
+  def down
+    execute "SET LOCAL lock_timeout = '5s'"
+    drop_table :instructor_connections, if_exists: true
   end
 end

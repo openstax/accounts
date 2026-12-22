@@ -1,6 +1,7 @@
 class CreateAdoptions < ActiveRecord::Migration[6.1]
   # if_not_exists: databases that ran this under an earlier version number already have it.
-  def change
+  def up
+    execute "SET LOCAL lock_timeout = '5s'"
     create_table :adoptions, if_not_exists: true do |t|
       t.string :salesforce_id, null: false
       t.string :adoption_number
@@ -43,5 +44,10 @@ class CreateAdoptions < ActiveRecord::Migration[6.1]
     add_index :adoptions, :salesforce_contact_id, if_not_exists: true
     add_index :adoptions, :salesforce_opportunity_id, if_not_exists: true
     add_index :adoptions, :salesforce_book_id, if_not_exists: true
+  end
+
+  def down
+    execute "SET LOCAL lock_timeout = '5s'"
+    drop_table :adoptions, if_exists: true
   end
 end
