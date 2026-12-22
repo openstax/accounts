@@ -47,6 +47,8 @@ module Newflow
 
       @email_address.value = email_param
       @email_address.reset_confirmation_pin_code
+      # Start the resend interval now rather than when a worker sends the email.
+      @email_address.confirmation_sent_at = Time.current
       @email_address.save
       transfer_errors_from(@email_address, { scope: :email }, :fail_if_errors)
 

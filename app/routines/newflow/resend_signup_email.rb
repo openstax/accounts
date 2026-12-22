@@ -25,6 +25,13 @@ module Newflow
                  .count >= HOURLY_LIMIT
     end
 
+    # For the PIN screen's countdown. claim_send is what enforces the interval.
+    # Until a worker sends the first email there is no stamp, so count from signup.
+    def self.seconds_until_allowed(email_address)
+      last_sent_at = email_address.confirmation_sent_at || email_address.created_at
+      (last_sent_at + MIN_INTERVAL - Time.current).ceil.clamp(0, MIN_INTERVAL.to_i)
+    end
+
     protected
 
     def exec(email_address:)

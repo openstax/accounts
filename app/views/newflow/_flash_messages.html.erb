@@ -1,0 +1,6 @@
+<% if flash[:alert].present? %>
+  <%= render partial: 'newflow/message', locals: { type: :error, text: flash[:alert] } %>
+<% end %>
+<% if flash[:notice].present? %>
+  <%= render partial: 'newflow/message', locals: { type: :success, text: flash[:notice].html_safe } %>
+<% end %>
