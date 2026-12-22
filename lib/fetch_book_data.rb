@@ -6,7 +6,9 @@ class FetchBookData
   TITLES_URL = "#{CMS_API_URL}v2/pages/?type=books.Book&format=json&limit=250&fields=_,title,book_subjects,book_state,salesforce_abbreviation"
   SLUGS_URL = "#{CMS_API_URL}v2/pages/?type=books.Book&format=json&limit=250&fields=_,slug,salesforce_abbreviation"
   SUBJECTS_URL = "#{CMS_API_URL}v2/pages/subjects/"
-  TIMEOUT = 5
+  OPEN_TIMEOUT = 5
+  # The CMS took 2-4 seconds to build the subjects list with its cache cold (Dec 2026).
+  READ_TIMEOUT = 15
   CACHE_DURATION = 1.day
   # Part of both cache keys. Bump it when what these methods return changes for
   # the same CMS data (as when the book-state filter changed), so a deploy does
@@ -20,16 +22,18 @@ class FetchBookData
   # https://github.com/openstax/openstax-cms/blob/main/books/constants.py#L7
   LISTED_BOOK_STATES = %w[live new_edition_available coming_soon].freeze
 
+  # Neither is cached when empty, so a failed fetch is retried on the next call
+  # instead of leaving the book picker empty for a day.
   def titles
-    @titles ||= Rails.cache.fetch("BookData.titles.v#{CACHE_VERSION}", expires_in: CACHE_DURATION) do
-      fetch_titles
-    end
+    @titles ||= Rails.cache.fetch(
+      "BookData.titles.v#{CACHE_VERSION}", expires_in: CACHE_DURATION, skip_nil: true
+    ) { fetch_titles.presence } || []
   end
 
   def books_by_subject
-    @books_by_subject ||= Rails.cache.fetch("BookData.books_by_subject.v#{CACHE_VERSION}", expires_in: CACHE_DURATION) do
-      fetch_books_by_subject
-    end
+    @books_by_subject ||= Rails.cache.fetch(
+      "BookData.books_by_subject.v#{CACHE_VERSION}", expires_in: CACHE_DURATION, skip_nil: true
+    ) { fetch_books_by_subject.presence } || []
   end
 
   # Every book page in any state, so retired editions still resolve.
@@ -113,12 +117,14 @@ class FetchBookData
     uri = URI(uri)
 
     begin
-      Net::HTTP.start(uri.host, uri.port, use_ssl: true, read_timeout: TIMEOUT) do |http|
-        response = Net::HTTP.get_response(uri)
+      Net::HTTP.start(
+        uri.host, uri.port, use_ssl: true, open_timeout: OPEN_TIMEOUT, read_timeout: READ_TIMEOUT
+      ) do |http|
+        response = http.request(Net::HTTP::Get.new(uri))
         body = JSON.parse(response.body)
         return body
       end
-    rescue Net::ReadTimeout => ee
+    rescue Net::OpenTimeout, Net::ReadTimeout
       Sentry.capture_message("Fetching book data from the CMS timed out")
       return nil
     rescue => ee
