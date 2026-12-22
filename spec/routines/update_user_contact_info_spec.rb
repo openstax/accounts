@@ -316,6 +316,23 @@ describe UpdateUserContactInfo, type: :routine do
     end
   end
 
+  describe 'the faculty status PostHog event' do
+    before { stub_sentry }
+    let!(:user) { FactoryBot.create :user, faculty_status: :pending_faculty, uuid: 'test-uuid-posthog' }
+
+    it 'sees every attribute of the school the sync linked' do
+      school_names = []
+      allow(OXPosthog).to receive(:log) do |logged_user, event, *|
+        school_names << logged_user.school.name if event == 'educator_faculty_status_changed'
+      end
+      stub_salesforce_contacts([create_sf_contact(uuid: user.uuid, faculty_verified: 'confirmed_faculty')])
+
+      described_class.call
+
+      expect(school_names).to eq([school.name])
+    end
+  end
+
   describe 'unknown faculty_verified value handling' do
     before { stub_sentry }
     let!(:user) { FactoryBot.create :user, faculty_status: :no_faculty_info, uuid: 'test-uuid-008' }
