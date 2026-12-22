@@ -4,7 +4,7 @@
   A "using" report over <strong><%= number_with_delimiter(Settings::Salesforce.adoption_review_student_threshold) %></strong>
   students for one book in one school year is held here instead of going to Salesforce.
   Approved reports are sent with the next push; rejected ones stay in Accounts. The threshold is
-  editable under <a href="/admin/settings">Settings</a>.
+  editable under <%= link_to 'Settings', main_app.admin_rails_settings_ui_path %>.
 </p>
 
 <ul class="nav nav-tabs" style="margin-bottom: 1.5rem;">

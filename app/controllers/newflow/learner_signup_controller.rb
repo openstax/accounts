@@ -73,6 +73,7 @@ module Newflow
 
     def learner_email_verification_form
       @email = unverified_email_address.value
+      @resend_wait_seconds = ResendSignupEmail.seconds_until_allowed(unverified_email_address)
     end
 
     def learner_verify_email_by_pin
@@ -89,6 +90,7 @@ module Newflow
         },
         failure: lambda {
           @email = unverified_email_address.value
+          @resend_wait_seconds = ResendSignupEmail.seconds_until_allowed(unverified_email_address)
           security_log(:self_learner_verify_email_failed, email: @email)
           log_posthog(unverified_user, 'self_learner_verified_email_failed', {
             role: unverified_user.role,

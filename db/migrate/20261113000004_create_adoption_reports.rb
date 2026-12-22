@@ -1,5 +1,5 @@
 class CreateAdoptionReports < ActiveRecord::Migration[6.1]
-  # if_not_exists: databases that ran this as version 20260915200004 already have it.
+  # if_not_exists: databases that ran this under an earlier version number already have it.
   def change
     create_table :adoption_reports, if_not_exists: true do |t|
       t.references :user, null: false, foreign_key: true

@@ -306,6 +306,7 @@ en:
       instead. Can't find it? Send it again below.
     didnt_get_the_email: Didn't get the email?
     resend_signup_email: Send it again
+    resend_signup_email_countdown: Send it again in {seconds}s
     resend_signup_email_description: >-
       It can take a few minutes to arrive, and school email often files it under
       spam, junk or quarantine, so check there too. We'll resend the same PIN.
@@ -320,7 +321,7 @@ en:
       We've sent several emails in the last hour. Please check your spam or junk
       folder, or contact support@openstax.org.
     signup_email_already_confirmed: This email address is already confirmed.
-    signup_email_resent_too_soon: We just sent you an email. Please wait a minute before asking for another one.
+    signup_email_resent_too_soon: We sent you an email less than a minute ago, so we didn't send another.
     continue_button: Continue
     forgot_password: Forgot your password?
     teacher_school_email_warning:

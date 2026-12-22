@@ -262,9 +262,15 @@ module ApplicationHelper
         content_tag(:h1, class: "page-header") { header }
       end
 
+      # The layout renders after the view, so it can skip what the card shows.
+      @flash_shown_in_card = true
+      messages = if flash[:message_placement] != 'resend' && (flash[:alert] || flash[:notice]).present?
+        content_tag(:div, class: 'card-messages') { render(partial: 'newflow/flash_messages') }
+      end
+
       body = capture(&block)
 
-      "#{exit_icon}\n#{step_counter}\n#{progress}\n#{header}\n#{body}".html_safe
+      "#{exit_icon}\n#{step_counter}\n#{progress}\n#{header}\n#{messages}\n#{body}".html_safe
     end
   end
 

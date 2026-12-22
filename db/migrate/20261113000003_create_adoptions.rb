@@ -1,5 +1,5 @@
 class CreateAdoptions < ActiveRecord::Migration[6.1]
-  # if_not_exists: databases that ran this as version 20260915200003 already have it.
+  # if_not_exists: databases that ran this under an earlier version number already have it.
   def change
     create_table :adoptions, if_not_exists: true do |t|
       t.string :salesforce_id, null: false

@@ -1,5 +1,5 @@
 class CreateInstructorConnections < ActiveRecord::Migration[6.1]
-  # if_not_exists: databases that ran this as version 20260915200007 already have it.
+  # if_not_exists: databases that ran this under an earlier version number already have it.
   def change
     create_table :instructor_connections, if_not_exists: true do |t|
       t.references :student, null: false, foreign_key: { to_table: :users }

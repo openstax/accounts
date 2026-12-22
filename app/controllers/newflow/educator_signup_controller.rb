@@ -95,6 +95,7 @@ module Newflow
       @total_steps = 4
       @first_name = unverified_user.first_name
       @email = unverified_email_address.value
+      @resend_wait_seconds = ResendSignupEmail.seconds_until_allowed(unverified_email_address)
     end
 
     def educator_verify_email_by_pin
@@ -113,6 +114,7 @@ module Newflow
           @total_steps = 4
           @first_name = unverified_user.first_name
           @email = unverified_email_address.value
+          @resend_wait_seconds = ResendSignupEmail.seconds_until_allowed(unverified_email_address)
           security_log(:educator_verify_email_failed, email: @email)
           log_posthog(unverified_user, 'educator_verified_email_failed', {
             role: unverified_user.role,
@@ -218,6 +220,7 @@ module Newflow
             expected_start_semester: user.expected_start_semester
           })
           security_log(:user_profile_complete, { user: user })
+          log_posthog(user, 'educator_cs_review_requested') if @handler_result.outputs.requested_cs_review
           clear_incomplete_educator
 
           if user.is_educator_pending_cs_verification?

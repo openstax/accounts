@@ -49,10 +49,14 @@ module Newflow
         role_was = user.role
         outputs.switched_to = user.student? ? :educator : :student
 
+        user.faculty_status_source = 'signup_role_switch'
+
         if outputs.switched_to == :educator
           user.update(role: User::INSTRUCTOR_ROLE, faculty_status: User::INCOMPLETE_SIGNUP)
         else
-          user.update(EDUCATOR_ARTIFACTS.merge(role: User::STUDENT_ROLE))
+          attrs = EDUCATOR_ARTIFACTS.merge(role: User::STUDENT_ROLE)
+          attrs[:school_id] = nil if user.school&.placeholder?
+          user.update(attrs)
           update_salesforce_lead = true
         end
 

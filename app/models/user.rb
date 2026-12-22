@@ -84,6 +84,11 @@ class User < ApplicationRecord
     }
   )
 
+  attr_accessor(:faculty_status_source)
+
+  after_update(:record_faculty_status_change, if: :saved_change_to_faculty_status?)
+  after_commit(:send_faculty_status_changed_event)
+
   before_validation(:strip_fields)
   before_validation(:remove_special_chars)
 
@@ -419,6 +424,7 @@ class User < ApplicationRecord
 
     attrs = { faculty_status: to }
     attrs[:is_educator_pending_cs_verification] = false if FacultyStatusLadder::RANK[to] == FacultyStatusLadder::TERMINAL_RANK
+    self.faculty_status_source = source
     update!(attrs)
     SecurityLog.create!(user: self, event_type: :faculty_status_advanced, event_data: data)
     true
@@ -768,4 +774,23 @@ class User < ApplicationRecord
     end
   end
 
+  # A rollback doesn't clear the pending change: an inner savepoint can roll
+  # back while an earlier status change still commits, so the commit reads the
+  # committed status back and sends only a real change.
+  def record_faculty_status_change
+    @faculty_status_change ||= { from: faculty_status_before_last_save, sources: {} }
+    @faculty_status_change[:sources][faculty_status] = faculty_status_source&.to_s
+    self.faculty_status_source = nil
+  end
+
+  def send_faculty_status_changed_event
+    change, @faculty_status_change = @faculty_status_change, nil
+    return if change.nil?
+
+    committed = User.where(id: id).pick(:faculty_status)
+    return if committed.nil? || committed == change[:from]
+
+    OXPosthog.log(self, 'educator_faculty_status_changed',
+                  from: change[:from], to: committed, source: change[:sources][committed])
+  end
 end

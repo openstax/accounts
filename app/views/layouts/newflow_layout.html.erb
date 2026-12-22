@@ -44,16 +44,8 @@
             <% end %>
         <% end %>
 
-        <% if flash[:alert].present? %>
-            <div class="newflow-layout-alert">
-                <%= flash[:alert] %>
-            </div>
-        <% end %>
-
-        <% if flash[:notice].present? %>
-            <div class="newflow-layout-notice">
-                <%= flash[:notice].html_safe %>
-            </div>
+        <% unless @flash_shown_in_card %>
+            <%= render partial: 'newflow/flash_messages' %>
         <% end %>
 
         <%= render partial: "shared/header" %>

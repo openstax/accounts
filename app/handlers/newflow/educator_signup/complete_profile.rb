@@ -119,7 +119,8 @@ module Newflow
             event_type: :user_completed_cs_form
           )
           # user needs CS review to become confirmed - set it as such in accounts
-          @user.update(
+          @user.faculty_status_source = 'cs_form'
+          outputs.requested_cs_review = @user.update(
             requested_cs_verification_at: DateTime.now,
             faculty_status: User::PENDING_FACULTY
           )
