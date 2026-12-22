@@ -40,20 +40,15 @@ RSpec.describe 'PIN screen writes under repeatable read' do
   after do
     holder.execute('ROLLBACK') if @holding
     holder.execute('RESET default_transaction_isolation')
-    @observer&.close
+    ActiveRecord::Base.connection_pool.checkin(@observer) if @observer
     created.reverse_each(&:delete)
   end
 
   # pg_stat_activity is frozen for the length of a transaction, so the holder
   # connection cannot be the one that watches for the lock wait.
   def lock_waiting?
-    @observer ||= PG.connect(observer_config)
-    @observer.exec(lock_wait_sql).ntuples.positive?
-  end
-
-  def observer_config
-    ActiveRecord::Base.connection_db_config.configuration_hash
-                      .slice(:host, :port, :user, :password).merge(dbname: holder.current_database)
+    @observer ||= ActiveRecord::Base.connection_pool.checkout
+    @observer.select_value(lock_wait_sql).present?
   end
 
   def create_failure(length)
