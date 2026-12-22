@@ -5,8 +5,8 @@ namespace :accounts do
   # rake accounts:repair_security_log_event_types
   # UNDO=true rake accounts:repair_security_log_event_types   (UNDO=true DRY_RUN=true previews)
   task repair_security_log_event_types: :environment do
-    dry_run = ENV['DRY_RUN'] == 'true'
-    undo = ENV['UNDO'] == 'true'
+    dry_run = EnvUtilities.flag('DRY_RUN')
+    undo = EnvUtilities.flag('UNDO')
     names = SecurityLog.event_types.invert
 
     results = RepairSecurityLogEventTypes.call(dry_run: dry_run, undo: undo)
