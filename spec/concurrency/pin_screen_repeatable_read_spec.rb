@@ -129,7 +129,7 @@ RSpec.describe 'PIN screen writes under repeatable read' do
   it 'reports a duplicate resend as too soon instead of raising' do
     user = FactoryBot.create(:user, state: 'unverified')
     email = FactoryBot.create(:email_address, user: user, verified: false)
-    created << email << user
+    created << user.school << user << email
     email.update_column(:confirmation_sent_at, nil)
     hold_lock(
       "UPDATE #{EmailAddress.table_name} SET confirmation_sent_at = NOW() WHERE id = #{email.id}"
