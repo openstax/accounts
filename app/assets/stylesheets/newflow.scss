@@ -31,20 +31,43 @@ body {
     color: #31708f;
 }
 
-.newflow-layout-alert {
-    background-color: #f2dede;
-    padding: 1rem;
-    padding-left: 2rem;
-    border-bottom: 0.1rem solid var(--input-error-border-color);
-    color: var(--input-error-message-color);
+.newflow-message {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.8rem;
+    padding: 1rem 1.2rem;
+    border: 0.1rem solid;
+    border-radius: 0.4rem;
+    font-size: 1.4rem;
+    line-height: 2rem;
+    text-align: left;
+
+    .fa {
+        flex: none;
+        font-size: 1.8rem;
+        line-height: 2rem;
+    }
+
+    &:focus {
+        outline: none;
+    }
 }
 
-.newflow-layout-notice {
-    background-color: #d9edf7;
-    color: #31708f;
-    padding: 1rem;
-    padding-left: 2rem;
-    border-bottom: 0.1rem solid #bce8f1;
+.newflow-message__text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.newflow-message--error {
+    background-color: var(--input-error-background-color);
+    border-color: var(--input-error-border-color);
+    color: #9b1526;
+}
+
+.newflow-message--success {
+    background-color: #eaf6ec;
+    border-color: #3c7a47;
+    color: #235c2e;
 }
 
 .newflow-mustdo-alert {
@@ -505,6 +528,12 @@ input.has-error {
 
 .invalid-message {
     color: var(--input-error-message-color);
+}
+
+.errors.invalid-message::before {
+    content: "\f06a";
+    margin-right: 0.5rem;
+    font-family: FontAwesome;
 }
 
 .center {
@@ -1494,6 +1523,39 @@ $very-narrow: 37rem * $scale-factor;
         color: var(--greyish-brown);
         font-size: 1.4rem;
         line-height: 1.9rem;
+    }
+
+    .signup-alternatives__action:disabled {
+        color: #5f6b75;
+        text-decoration: none;
+        cursor: not-allowed;
+    }
+
+    .signup-alternatives__result {
+        margin: 0.8rem 0;
+    }
+
+    // Another slice of the card, so it paints its own rails too.
+    .card-messages {
+        box-sizing: border-box;
+        padding: 1.6rem 1.5rem 0.8rem;
+        border-left: 0.1rem solid #d5d5d5;
+        border-right: 0.1rem solid #d5d5d5;
+        background-color: #fff;
+
+        @include wider-than($phone-max) {
+            padding: 1.6rem 4rem 0.8rem;
+        }
+
+        .newflow-message {
+            max-width: 55.5rem;
+            margin: 0 auto;
+            box-sizing: border-box;
+        }
+
+        .newflow-message + .newflow-message {
+            margin-top: 0.8rem;
+        }
     }
 
     // Collapsed, this is one quiet line alongside the task.
