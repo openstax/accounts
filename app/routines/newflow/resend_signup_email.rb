@@ -26,10 +26,11 @@ module Newflow
     end
 
     # For the PIN screen's countdown. claim_send is what enforces the interval.
-    # Until a worker sends the first email there is no stamp, so count from signup.
+    # Addresses that were never sent a PIN email have no stamp.
     def self.seconds_until_allowed(email_address)
-      last_sent_at = email_address.confirmation_sent_at || email_address.created_at
-      (last_sent_at + MIN_INTERVAL - Time.current).ceil.clamp(0, MIN_INTERVAL.to_i)
+      return 0 if email_address.confirmation_sent_at.nil?
+
+      (email_address.confirmation_sent_at + MIN_INTERVAL - Time.current).ceil.clamp(0, MIN_INTERVAL.to_i)
     end
 
     protected
@@ -45,9 +46,8 @@ module Newflow
 
     private
 
-    # The mailer stamps confirmation_sent_at too, but only once a worker delivers
-    # it. Claiming the stamp now is what keeps overlapping requests from each
-    # queueing an email.
+    # SendSignupConfirmationEmail stamps confirmation_sent_at too, but only this
+    # conditional claim keeps overlapping requests from each queueing an email.
     def claim_send(email_address)
       EmailAddress.transaction do
         EmailAddress.where(id: email_address.id, verified: false)

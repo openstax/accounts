@@ -9,6 +9,10 @@ module Newflow
     protected ###############
 
     def exec(email_address:, show_pin: true)
+      # Stamped here and not in the mailer: a stamp that moved when a worker sent
+      # the email would outlast the countdown already on the PIN screen.
+      email_address.update_column(:confirmation_sent_at, Time.current)
+
       NewflowMailer.signup_email_confirmation(
         email_address: email_address, show_pin: show_pin
       ).deliver_later(priority: PRIORITY)

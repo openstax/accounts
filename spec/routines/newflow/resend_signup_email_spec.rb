@@ -98,11 +98,8 @@ module Newflow
         end
       end
 
-      it 'counts from signup until a worker has sent the first email' do
-        Timecop.freeze(Time.current.change(usec: 0)) do
-          email.update_column(:created_at, 10.seconds.ago)
-          expect(seconds_after(nil)).to eq 50
-        end
+      it 'is zero for an address that was never sent a PIN email' do
+        expect(seconds_after(nil)).to eq 0
       end
     end
 
