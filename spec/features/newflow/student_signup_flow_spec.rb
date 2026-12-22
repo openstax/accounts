@@ -90,8 +90,8 @@ module Newflow
       end
     end
 
-    example 'arriving from Tutor (a Doorkeeper app)' do
-      app = create_tutor_application
+    example 'arriving from an OAuth app' do
+      app = create_oauth_application
       visit_authorize_uri(app: app, params: { go: 'student_signup' })
       fill_in 'signup_first_name',	with: 'Sally'
       fill_in 'signup_last_name',	with: 'Port'
@@ -117,8 +117,9 @@ module Newflow
       screenshot!
       click_on('commit')
 
-      # ... redirects you back to Tutor
-      expect(page).to have_no_text(t(:"login_signup_form.youre_done", first_name: 'Sally'))
+      # ... lands on the "You're done" page, whose Finish button returns to the app
+      expect(page).to have_text(t(:"login_signup_form.youre_done", first_name: 'Sally'))
+      click_on(t(:"login_signup_form.finish"))
       expect(page).to have_current_path(/\/external_app_for_specs\?code=.+/)
     end
 
@@ -211,10 +212,10 @@ module Newflow
       end
     end
 
-    def create_tutor_application
+    def create_oauth_application
       app = FactoryBot.create(:doorkeeper_application, skip_terms: true,
                           can_access_private_user_data: true,
-                          can_skip_oauth_screen: true, name: 'Tutor')
+                          can_skip_oauth_screen: true, name: 'An OAuth App')
 
       # We want to provide a local "external" redirect uri so our specs aren't actually
       # making HTTP calls against real external URLs like "example.com"

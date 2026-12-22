@@ -7,12 +7,10 @@
       $(this).replaceWith(xhr.responseText);
     });
 
-    const renderApplicationUser = (app_id, app_name, url, roles, index) => $('#application-users-list').append(`
+    const renderApplicationUser = (app_id, app_name, roles, index) => $('#application-users-list').append(`
       <li data-app-id="${app_id}" style="margin-left: 20px;">
         <input type="hidden" name="application_users[${index}][application_id]" value="${app_id}" />
         ${app_name} |
-
-        ${url ? `<%= link_to('User info on Tutor', '${url}') %> |` : ''}
 
         <label for="application_users[${index}][roles]">Roles: </label>
 
@@ -37,7 +35,6 @@
       renderApplicationUser(
         $('#add-application-select').val(),
         $('#add-application-select option:selected').text(),
-        '',
         '',
         nextIndex,
       );
@@ -462,22 +459,10 @@
         <ul id="application-users-list" class="col-sm-10 form-control-static">
         <% @user.application_users.includes(:application).each_with_index do |app_user, index| %>
           <% app_name = app_user.application.name %>
-          <% url = app_name == "OpenStax Tutor" ? begin
-              a_url = app_user.application.redirect_uri.split.first
-              uri = URI.parse(a_url)
-              uri.path = "/admin/users/info"
-              uri.query = "openstax_uid=#{@user.id}"
-              uri.to_s
-            rescue Exception => e
-              nil
-            end : ''
-          %>
-
           <%= raw(
             "<script type=\"text/javascript\">$(() => renderApplicationUser(
               #{app_user.application_id},
               \"#{app_name}\",
-              \"#{url}\",
               \"#{app_user.roles.join(', ')}\",
               #{index}
             ));</script>"
