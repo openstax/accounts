@@ -213,6 +213,8 @@ Remote models (`Student`, `Book#osc_url`, `Contact#last_account_login_date`, `Co
 ### Cloudfront path prefix
 Accounts can run entirely under an `/accounts` path prefix (for Cloudfront routing). `SIMULATE_CLOUDFRONT=true` makes the server raise if a request ever escapes that prefix — useful for verifying new routes don't leak out of the prefix.
 
+`openstax_path_prefixer` strips the prefix from `PATH_INFO` and sets `SCRIPT_NAME`, so only helpers that read the request add it back: `main_app.admin_users_path`, `link_to ... some_path`. A literal `"/admin/..."` and `main_app.routes.url_helpers.*_path` both drop it, and on openstax.org `/admin` is the CMS's admin, so such a link leaves Accounts. The whole admin header was built that way until December 2026; `spec/features/admin/path_prefix_spec.rb` now checks it.
+
 ### Special request parameters
 Behavior-changing query params handled across controllers (see README for full detail): `go` (skip to signup/student signup), `sp` (signed params — auto-login or prefill signup), `signup_at` + `client_id` (custom signup link on the login page), `r` (trusted redirect-back target, stored via a `before_action` in `config/initializers/controllers.rb`), `redirect_uri` (OAuth exit-back target).
 
