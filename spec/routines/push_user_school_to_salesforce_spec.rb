@@ -141,6 +141,28 @@ describe PushUserSchoolToSalesforce, type: :routine do
       described_class.call(user: instructor)
     end
 
+    it 'sends the requested school, not the one on file, while a change is pending' do
+      requested = FactoryBot.create :school, salesforce_id: '001REQUESTED1'
+      instructor.update!(requested_school: requested, school_change_requested_at: Time.current)
+      remote_contact = double('Contact')
+      allow(contact_remote).to receive(:find).with('a0CONTACT001').and_return(remote_contact)
+      expect(remote_contact).to receive(:self_reported_school=)
+        .with('Rice University (001REQUESTED1)')
+      expect(remote_contact).to receive(:save!).and_return(true)
+
+      described_class.call(user: instructor)
+    end
+
+    it 'sends nothing but a blank when the field was emptied and a school is still on file' do
+      instructor.update!(self_reported_school: nil)
+      remote_contact = double('Contact')
+      allow(contact_remote).to receive(:find).with('a0CONTACT001').and_return(remote_contact)
+      expect(remote_contact).to receive(:self_reported_school=).with(nil)
+      expect(remote_contact).to receive(:save!).and_return(true)
+
+      described_class.call(user: instructor)
+    end
+
     it 'never touches the Contact AccountId' do
       remote_contact = double('Contact')
       allow(contact_remote).to receive(:find).with('a0CONTACT001').and_return(remote_contact)

@@ -84,9 +84,9 @@ class PushUserSchoolToSalesforce
   # name Accounts could not resolve to an Account. Signup links the placeholder
   # School to users it couldn't match, so its id has to read as no match too.
   def reported_school_with_account_id(user)
-    school = user.school
+    school = user.self_reported_school_record
     sf_school_id = school.salesforce_id if school && school.name != FALLBACK_SCHOOL_NAME
-    return user.self_reported_school if sf_school_id.blank?
+    return user.self_reported_school if sf_school_id.blank? || user.self_reported_school.blank?
 
     "#{user.self_reported_school} (#{sf_school_id})"
   end

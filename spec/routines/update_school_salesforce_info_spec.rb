@@ -90,6 +90,18 @@ describe UpdateSchoolSalesforceInfo, type: :routine do
 
     before do school.save! end
 
+    it 'repoints requested schools to the merge winner' do
+      requester = FactoryBot.create :user, requested_school: deleted_school_with_users
+      stub_schools school
+      allow_any_instance_of(described_class).to(
+        receive(:merge_winner_salesforce_id).and_return(school.salesforce_id)
+      )
+
+      described_class.call
+
+      expect(requester.reload.requested_school_id).to eq school.id
+    end
+
     it 'repoints users to the merge winner and deletes the stale school' do
       stub_schools school
       allow_any_instance_of(described_class).to(

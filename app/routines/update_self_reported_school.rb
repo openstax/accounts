@@ -5,6 +5,9 @@
 # picked: `User#most_accurate_school_name` prefers `school.name` over
 # `self_reported_school`, so a stale link would outrank the new answer
 # everywhere downstream.
+#
+# An educator linked to a Salesforce Contact is the exception: their answer is
+# kept as a request, and `school` stays put until the Contact itself changes.
 class UpdateSelfReportedSchool
 
   lev_routine express_output: :user
@@ -16,27 +19,44 @@ class UpdateSelfReportedSchool
   protected
 
   def exec(user:, school_name:, school_id: nil)
-    previous_school_id = user.school_id
-    previous_self_reported_school = user.self_reported_school
-
     explicit_school = School.find_by(id: school_id) if school_id.present?
+    reported_school = explicit_school || free_text_school(school_id, school_name)
+    name = reported_name(explicit_school, school_name)
+    previous_answer = answer_from(user)
 
-    user.school = explicit_school || free_text_school(school_id, school_name)
-    user.self_reported_school = reported_name(explicit_school, school_name)
+    if user.school_managed_in_salesforce?
+      request_school_change(user, reported_school, name)
+    else
+      user.school = reported_school
+      user.clear_school_change_request
+    end
+    user.self_reported_school = name
 
     user.save
     transfer_errors_from(user, { type: :verbatim }, true)
 
     # transfer_errors_from throws :fatal_errors_encountered (caught by Lev::Routine#call)
     # as soon as it sees an error, so exec never reaches here with a failed save.
-    changed = user.school_id != previous_school_id ||
-              user.self_reported_school != previous_self_reported_school
-    PushUserSchoolToSalesforce.perform_later(user: user) if changed
+    PushUserSchoolToSalesforce.perform_later(user: user) if answer_from(user) != previous_answer
 
     outputs.user = user
   end
 
   private
+
+  def answer_from(user)
+    [user.self_reported_school, user.self_reported_school_record&.id]
+  end
+
+  # Emptying the field, or naming the school already on file, asks for nothing.
+  def request_school_change(user, reported_school, name)
+    if name.blank? || (reported_school.present? && reported_school == user.school)
+      return user.clear_school_change_request
+    end
+
+    user.requested_school = (reported_school unless reported_school&.placeholder?)
+    user.school_change_requested_at = Time.current
+  end
 
   # A fuzzy match links a School but never overwrites what the user typed --
   # it's our guess, not their answer.

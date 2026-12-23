@@ -183,6 +183,21 @@ describe Admin::UsersController, type: :controller do
       expect(other_user.self_reported_school).to eq school.name
     end
 
+    it 'keeps a pending school change when the form is submitted unchanged' do
+      requested = FactoryBot.create :school
+      educator = FactoryBot.create :user, role: :instructor, salesforce_contact_id: '003CONTACT',
+                                          self_reported_school: requested.name,
+                                          requested_school: requested,
+                                          school_change_requested_at: Time.current
+
+      expect(UpdateSelfReportedSchool).not_to receive(:call)
+
+      put :update, params: {
+        id: educator.id,
+        user: { self_reported_school: requested.name, school_id: requested.id.to_s }
+      }
+    end
+
     it 'leaves the school alone when the form is submitted unchanged' do
       other_user = FactoryBot.create :user, school: nil, self_reported_school: 'Existing School'
 

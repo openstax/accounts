@@ -252,13 +252,14 @@
         data-type="profile_school"
         data-name="self_reported_school"
         data-school-name="<%= current_user.self_reported_school %>"
-        data-school-id="<%= current_user.school_id %>"
+        data-school-id="<%= current_user.self_reported_school_record&.id %>"
       >
         <span class="text-content"><%=
           current_user.self_reported_school.presence || I18n.t(:"legacy.users.edit.self_reported_school_blank")
         %></span>
         <span class="glyphicon glyphicon-pencil" aria-label="edit self-reported school"></span>
       </button>
+      <p id="school-change-notice" role="status"><%= school_change_notice(current_user) %></p>
     </div>
   </div>
 
