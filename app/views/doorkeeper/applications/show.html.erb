@@ -55,6 +55,18 @@
     <p><%= @application.send(permission) ? 'Yes' : 'No' %></p>
   <% end %>
 
+  <h4><%= t('.available_roles') %></h4>
+
+  <% if @application.available_roles.any? %>
+    <ul class="available-roles">
+      <% @application.available_roles.each do |role| %>
+        <li><%= role %></li>
+      <% end %>
+    </ul>
+  <% else %>
+    <p><%= t('.no_available_roles') %></p>
+  <% end %>
+
   <h4><%= t('.roles_in_use') %></h4>
 
   <% if @application_roles.present? %>

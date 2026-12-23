@@ -210,6 +210,98 @@ describe Admin::UsersController, type: :controller do
 
       expect(application_user.reload.roles).to eq ['instructor', 'student']
     end
+
+    context 'when the app has a role list' do
+      render_views
+
+      let(:application) do
+        FactoryBot.create :doorkeeper_application, available_roles: ['admin', 'Content Managers']
+      end
+
+      def submit_roles(roles)
+        put :update, params: {
+          id: user.id,
+          user: { username: user.username },
+          application_users: { '0' => { application_id: application.id.to_s, roles: roles } }
+        }
+      end
+
+      it 'saves the ticked roles' do
+        submit_roles ['', 'Content Managers', 'admin']
+
+        expect(user.application_users.find_by(application: application).roles)
+          .to eq ['Content Managers', 'admin']
+      end
+
+      it 'refuses a role that differs from the list only in case' do
+        submit_roles ['Admin']
+
+        expect(CGI.unescapeHTML(response.body)).to include 'has no role named Admin'
+        expect(user.application_users.find_by(application: application)).to be_nil
+      end
+
+      it 'keeps a held role whose case differs from the list as it is, and flags it' do
+        application_user = FactoryBot.create :application_user,
+                                             application: application, user: user, roles: ['Admin']
+        get :edit, params: { id: user.id }
+        expect(CGI.unescapeHTML(response.body)).to include "Admin (not in this app's role list)"
+
+        submit_roles ['Admin']
+        expect(application_user.reload.roles).to eq ['Admin']
+      end
+
+      it 'clears the roles when every box is unticked' do
+        application_user = FactoryBot.create :application_user,
+                                             application: application, user: user, roles: ['admin']
+        submit_roles ['']
+
+        expect(application_user.reload.roles).to eq []
+      end
+
+      it 'refuses a role that is not on the list and saves nothing' do
+        application_user = FactoryBot.create :application_user,
+                                             application: application, user: user, roles: ['admin']
+        submit_roles %w[admin Editors]
+
+        expect(response).to render_template(:edit)
+        expect(CGI.unescapeHTML(response.body)).to include 'has no role named Editors'
+        expect(application_user.reload.roles).to eq ['admin']
+      end
+
+      it "logs the role change in the user's own security log" do
+        FactoryBot.create :application_user, application: application, user: user, roles: ['admin']
+        submit_roles ['Content Managers']
+
+        log = SecurityLog.where(user: user, event_type: :user_updated_by_admin).first
+        expect(log.event_data).to include(
+          'application_name' => application.name, 'roles_added' => ['Content Managers'],
+          'roles_removed' => ['admin'], 'admin_id' => admin.id
+        )
+      end
+
+      it 'logs an app being removed from the user' do
+        FactoryBot.create :application_user, application: application, user: user, roles: ['admin']
+        put :update, params: { id: user.id, user: { username: user.username } }
+
+        log = SecurityLog.where(user: user, event_type: :user_updated_by_admin).first
+        expect(log.event_data).to include('application_access' => 'removed', 'roles_removed' => ['admin'])
+      end
+
+      it 'logs nothing for the user when their roles did not change' do
+        FactoryBot.create :application_user, application: application, user: user, roles: ['admin']
+        submit_roles ['admin']
+
+        expect(SecurityLog.where(user: user, event_type: :user_updated_by_admin)).to be_empty
+      end
+
+      it 'keeps a role the user already holds after it leaves the list' do
+        application_user = FactoryBot.create :application_user,
+                                             application: application, user: user, roles: ['Legacy']
+        submit_roles %w[Legacy admin]
+
+        expect(application_user.reload.roles).to eq %w[Legacy admin]
+      end
+    end
   end
 
   describe 'trusted lauch removal' do

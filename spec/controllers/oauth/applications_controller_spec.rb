@@ -44,6 +44,29 @@ module Oauth
       expect(assigns(:application).can_access_private_user_data).to eq(true)
     end
 
+    it "should let an admin set an application's role list, one role per line" do
+      controller.sign_in! admin
+      put(:update,
+        params: {
+          id: untrusted_application_user.id,
+          doorkeeper_application: { available_roles_text: "admin\n  Content Managers \n\nADMIN\n" }
+        }
+      )
+      expect(untrusted_application_user.reload.available_roles).to eq(['admin', 'Content Managers'])
+    end
+
+    it "should not save a role list entry containing a comma" do
+      controller.sign_in! admin
+      put(:update,
+        params: {
+          id: untrusted_application_user.id,
+          doorkeeper_application: { available_roles_text: "admin\nEditors, Marketing" }
+        }
+      )
+      expect(assigns(:application).errors[:available_roles].first).to include('Editors, Marketing')
+      expect(untrusted_application_user.reload.available_roles).to eq([])
+    end
+
     it "should let an admin get the list of all applications" do
       controller.sign_in! admin
       get(:index)

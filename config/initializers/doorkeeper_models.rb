@@ -12,6 +12,28 @@ Rails.application.config.to_prepare do
 
     has_many :security_logs, inverse_of: :application
 
+    validate :available_roles_have_no_commas
+
+    # The admin user form's free-text roles box splits on commas.
+    def available_roles_have_no_commas
+      with_commas = available_roles.select { |role| role.include?(',') }
+      return if with_commas.empty?
+
+      errors.add(:available_roles, "can't contain commas: #{with_commas.join('; ')}")
+    end
+
+    def available_roles_text
+      available_roles.join("\n")
+    end
+
+    def available_roles_text=(text)
+      self.available_roles = text.to_s.lines.map(&:strip).reject(&:blank?).uniq(&:downcase)
+    end
+
+    def available_role?(role)
+      available_roles.include?(role)
+    end
+
     def is_redirect_url?(url)
       return false if url.nil?
 

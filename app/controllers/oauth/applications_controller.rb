@@ -139,7 +139,7 @@ module Oauth
           :name, :redirect_uri, :scopes, :email_subject_prefix, :lead_application_source,
           :email_from_address, :confidential,
           :can_access_private_user_data, :can_find_or_create_accounts, :can_message_users,
-          :can_skip_oauth_screen
+          :can_skip_oauth_screen, :available_roles_text
         )
       elsif @user.oauth_applications.include?(@application)
         params.require(:doorkeeper_application).permit(
