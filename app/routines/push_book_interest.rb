@@ -1,9 +1,9 @@
 # Applies a change to a user's book interests in Salesforce's Subject_Interest__c
-# (on their Contact, or Lead while they are pending verification) and mirrors the
-# result in users.which_books. That field is shared: the openstax.org interest form,
-# sales reps' screen flows and Lead_Flow_Trigger all write it, so we never send a
-# whole list. We read the current value, compute (current - remove) + add, and save
-# only when that differs. Salesforce runs no flow on a change to the field.
+# (on their Contact, or Lead while they are pending verification) through sfapi
+# (POST /book-interests) and mirrors the result in users.which_books. That field is
+# shared: the openstax.org interest form, sales reps' screen flows and Lead_Flow_Trigger
+# all write it, so we never send a whole list. We send the books to add and remove and
+# sfapi does the read-modify-write, retrying refused picklist values one at a time.
 #
 # Inputs:
 #   user:   push for this user. Without one, sweeps every user with unsent
@@ -13,16 +13,11 @@
 # A user's unsent "Considering it" answers are always added too, and stamped sent.
 #
 # Never creates a Lead: the interest form's Leads are made by Pardot, and
-# CreateOrUpdateSalesforceLead sends which_books when it makes one. A user with no
-# Salesforce record only gets which_books updated.
+# CreateOrUpdateSalesforceLead sends which_books when it makes one. A user sfapi
+# finds no record for only gets which_books updated.
 class PushBookInterest
 
   lev_routine transaction: :no_transaction, active_job_enqueue_options: { queue: :salesforce }
-
-  CONTACT_TARGET = 'Contact'.freeze
-  LEAD_TARGET = 'Lead'.freeze
-
-  private_constant(:CONTACT_TARGET, :LEAD_TARGET)
 
   def self.call_for_all_unpushed
     call(user: nil)
@@ -65,90 +60,76 @@ class PushBookInterest
     to_add = BookInterest.apply(add + reports.map(&:salesforce_book_name), remove: remove)
     return false if to_add.empty? && remove.empty?
 
-    record, target = resolve_target(user)
-    unless record
-      BookInterest.update_user!(user, add: to_add, remove: remove)
-      return false
-    end
+    response = Sfapi::Client.new.post('/book-interests', request_body(user, to_add, remove),
+                                      read_timeout: Sfapi::Client::WRITE_READ_TIMEOUT)
+    refused = BookInterest.parse(response['refused'])
 
-    existing = BookInterest.parse(record.subject_interest)
-    saved, rejected = write(record, existing, to_add, remove, user, target)
-
-    BookInterest.set_user!(user, saved)
-    stamp(reports.reject { |report| rejected.include?(report.salesforce_book_name) })
+    BookInterest.set_user!(user, BookInterest.parse(response['subject_interest']))
+    report_refused(user, response, refused)
+    stamp(reports.reject { |report| refused.include?(report.salesforce_book_name) })
+    remember_contact(user, response)
     true
+  rescue Sfapi::NotFound
+    log(:info, "no Salesforce record for user_id=#{user.id}")
+    BookInterest.update_user!(user, add: to_add, remove: remove)
+    false
+  rescue Sfapi::Conflict
+    log(:info, "skipping user_id=#{user.id}: previous change still processing in Salesforce")
+    false
+  rescue Sfapi::Invalid
+    Sentry.capture_message('PushBookInterest: sfapi rejected the change', level: :warning, extra: { user_id: user.id })
+    false
+  rescue Sfapi::Unavailable => e
+    log(:warn, "sfapi unavailable pushing book interest for user_id=#{user.id}: #{e.message}")
+    report_unavailable(e)
+    false
   rescue StandardError => e
     log(:warn, "error pushing book interest for user_id=#{user.id}: #{e.class}")
     Sentry.capture_exception(e, extra: { user_id: user.id })
     false
   end
 
-  # Returns [the value Salesforce now holds, values it refused]. A restricted
-  # picklist refuses the whole save over one bad value, so on a failure with more
-  # than one change we retry them one at a time and report what was refused.
-  def write(record, existing, to_add, remove, user, target)
-    desired = BookInterest.apply(existing, add: to_add, remove: remove)
-    return [existing, []] if desired == existing
-    return [desired, []] if save_value(record, desired, to_add.any?)
-
-    steps = (remove.any? ? [[[], remove]] : []) + to_add.map { |book| [[book], []] }
-    current = existing
-    refused = []
-    if steps.size > 1
-      steps.each do |adds, removes|
-        candidate = BookInterest.apply(current, add: adds, remove: removes)
-        next if candidate == current
-
-        if save_value(record, candidate, adds.any?)
-          current = candidate
-        else
-          refused.concat(adds + removes)
-        end
-      end
-    else
-      refused = to_add + remove
-    end
-
-    report_refused(user, target, refused)
-    [current, refused]
+  def request_body(user, to_add, remove)
+    {
+      accounts_uuid: user.uuid,
+      contact_id: user.salesforce_contact_id.presence,
+      lead_id: user.salesforce_lead_id.presence,
+      add: to_add,
+      remove: remove,
+      tracking_parameters: tracking_parameters
+    }
   end
 
-  def save_value(record, list, adding)
-    record.subject_interest = BookInterest.join(list)
-    record.tracking_parameters = tracking_parameters if adding && record.tracking_parameters.blank?
-    record.save
-  end
-
-  def report_refused(user, target, refused)
+  def report_refused(user, response, refused)
     return if refused.empty?
 
-    Sentry.capture_message('PushBookInterest: Salesforce save failed',
-                           level: :warning, extra: { user_id: user.id, target: target, refused: refused })
+    Sentry.capture_message('PushBookInterest: Salesforce refused some books',
+                           level: :warning,
+                           extra: { user_id: user.id, target: response['record_type'], refused: refused })
   end
 
   def stamp(reports)
     AdoptionReport.where(id: reports.map(&:id)).update_all(salesforce_pushed_at: Time.zone.now) if reports.any?
   end
 
-  # Contact first, then Lead, following a converted Lead to its Contact.
-  # Returns [remote record, target name], or nil when the user has no record.
-  def resolve_target(user)
-    return [OpenStax::Salesforce::Remote::Contact.find(user.salesforce_contact_id), CONTACT_TARGET] if user.salesforce_contact_id.present?
+  def remember_contact(user, response)
+    record_id = response['record_id']
+    return unless response['record_type'] == 'contact' && record_id.present?
+    return if user.salesforce_contact_id == record_id
 
-    if user.salesforce_lead_id.present?
-      lead = OpenStax::Salesforce::Remote::Lead.find(user.salesforce_lead_id)
-      return [lead, LEAD_TARGET] unless lead.is_converted && lead.converted_contact_id.present?
-
-      user.update!(salesforce_contact_id: lead.converted_contact_id)
-      return resolve_target(user)
-    end
-
-    log(:info, "skipping user_id=#{user.id}: no Salesforce record")
-    nil
+    user.update_column(:salesforce_contact_id, record_id)
+  rescue StandardError => e
+    log(:warn, "could not store the Contact id for user_id=#{user.id}: #{e.class}")
   end
 
-  # Filled only when blank: the field is shared with adoption reports and the
-  # interest form, and Create_Adoptions copies it from the Contact.
+  def report_unavailable(error)
+    return if @unavailable_reported
+
+    @unavailable_reported = true
+    Sentry.capture_message("PushBookInterest: sfapi unavailable (#{error.class.name})", level: :warning)
+  end
+
+  # Salesforce copies this onto the Adoption__c a later report creates; sfapi fills it only when blank.
   def tracking_parameters
     "#{Rails.application.secrets.openstax_url}/accounts/i/account/books?related=MyOpenStax"
   end
