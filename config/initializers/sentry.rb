@@ -1,3 +1,5 @@
+require 'sentry_event_scrubber'
+
 Sentry.init do |config|
   secrets = Rails.application.secrets
 
@@ -7,8 +9,9 @@ Sentry.init do |config|
 
   config.breadcrumbs_logger = %i[sentry_logger active_support_logger http_logger]
 
-  # Send POST data and cookies to Sentry
+  # Send request data to Sentry, minus the credentials in it
   config.send_default_pii = true
+  config.before_send = SentryEventScrubber.method(:call)
 
   # Don't send transaction data to Sentry
   config.traces_sample_rate = 0.0
