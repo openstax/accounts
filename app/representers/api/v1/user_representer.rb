@@ -134,6 +134,17 @@ module Api::V1
                required: false
              }
 
+    property :requested_school_name,
+             if: ->(user_options:, **) { user_options.try(:fetch, :include_private_data, false) },
+             type: String,
+             readable: true,
+             writeable: false,
+             render_nil: true,
+             schema_info: {
+               description: "school the user asked to move to, while that change is being reviewed",
+               required: false
+             }
+
     property :school_type,
              if: ->(user_options:, **) { user_options.try(:fetch, :include_private_data, false) },
              type: String,
