@@ -219,10 +219,6 @@ class User < ApplicationRecord
     !is_educator_pending_cs_verification
   end
 
-  def is_tutor_user?
-    source_application&.name&.downcase&.include?('tutor')
-  end
-
   # `user_signup_done` is the headline signup-health metric, but the signup-done
   # page it fires from is an ordinary GET: a revisit, a browser back-navigation
   # or a second pass through signup renders it again, so a per-render capture
