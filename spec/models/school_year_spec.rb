@@ -4,14 +4,24 @@ RSpec.describe SchoolYear do
   include ActiveSupport::Testing::TimeHelpers
 
   describe '.base_year_for' do
-    it 'returns the current year when date is after August' do
+    it 'returns the current year when date is after July 1' do
       date = Date.new(2025, 9, 5)
       expect(described_class.base_year_for(date)).to eq(2025)
     end
 
-    it 'returns previous year when date is before August' do
+    it 'returns previous year when date is before July 1' do
       date = Date.new(2025, 5, 1)
       expect(described_class.base_year_for(date)).to eq(2024)
+    end
+
+    it 'starts the new school year on July 1' do
+      expect(described_class.base_year_for(Date.new(2026, 7, 1))).to eq(2026)
+      expect(described_class.current(Date.new(2026, 7, 1))).to eq('2026 - 27')
+    end
+
+    it 'ends the school year on June 30' do
+      expect(described_class.base_year_for(Date.new(2026, 6, 30))).to eq(2025)
+      expect(described_class.current(Date.new(2026, 6, 30))).to eq('2025 - 26')
     end
   end
 

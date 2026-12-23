@@ -43,17 +43,7 @@ RSpec.describe AccountController, type: :controller do
   end
 
   it 'renders impact stats from the user adoptions' do
-    # Book record not required for this example
-    Adoption.create!(
-      salesforce_id: 'SF_ADOPTION_1',
-      user: user,
-      confirmation_type: 'OpenStax Confirmed Adoption',
-      rollover_status: false,
-      school_year: SchoolYear.current,
-      students: 30,
-      savings: 3000,
-      salesforce_book_id: nil
-    )
+    stub_sfapi_adoptions(user, [sfapi_adoption(book: nil, students: 30, savings: 3000)])
 
     get :impact
     expect(response).to have_http_status(:ok)
@@ -61,16 +51,7 @@ RSpec.describe AccountController, type: :controller do
   end
 
   it 'renders the milestone ladder on the impact page once the user has adoptions' do
-    Adoption.create!(
-      salesforce_id: 'SF_ADOPTION_MILESTONE',
-      user: user,
-      confirmation_type: 'OpenStax Confirmed Adoption',
-      rollover_status: false,
-      base_year: 2024,
-      students: 150,
-      savings: 12_000,
-      salesforce_book_id: nil
-    )
+    stub_sfapi_adoptions(user, [sfapi_adoption(book: nil, school_year: '2024 - 25', students: 150, savings: 12_000)])
 
     get :impact
 
@@ -111,8 +92,7 @@ RSpec.describe AccountController, type: :controller do
 
   describe 'pending reports on the impact page' do
     before do
-      Adoption.create!(salesforce_id: 'SF_PENDING_BASE', user: user, confirmation_type: 'OpenStax Confirmed Adoption',
-                       rollover_status: false, school_year: SchoolYear.current, students: 415, salesforce_book_id: nil)
+      stub_sfapi_adoptions(user, [sfapi_adoption(book: nil, students: 415)])
       AdoptionReport.create!(user: user, book_title: 'College Physics', salesforce_book_name: 'College Physics',
                              school_year: SchoolYear.current, source: 'books_modal', status: 'using', students: 120)
     end
@@ -191,9 +171,9 @@ RSpec.describe AccountController, type: :controller do
     end
 
     def confirmed_adoption(students:, savings: nil, base_year: SchoolYear.base_year_for(Time.zone.today) - 1)
-      Adoption.create!(salesforce_id: SecureRandom.hex(9), user: user, confirmation_type: 'OpenStax Confirmed Adoption', rollover_status: false,
-                       students: students, savings: savings, base_year: base_year,
-                       school_year: SchoolYear.label_for(base_year))
+      @confirmed_rows = (@confirmed_rows || []) << sfapi_adoption(book: nil, students: students, savings: savings,
+                                                                  school_year: SchoolYear.label_for(base_year))
+      stub_sfapi_adoptions(user, @confirmed_rows)
     end
 
     it 'invites a first report when there is nothing yet, with the reason and the trigger' do
@@ -314,11 +294,9 @@ RSpec.describe AccountController, type: :controller do
     end
 
     it 'counts a confirmed adoption as reported' do
-      book = Book.create!(book_uuid: SecureRandom.uuid, title: 'College Physics', salesforce_book_id: 'a0Book000001')
+      book = Book.create!(book_uuid: SecureRandom.uuid, title: 'College Physics', salesforce_name: 'College Physics')
       UserBook.create!(user: user, book: book)
-      Adoption.create!(salesforce_id: SecureRandom.hex(9), user: user, salesforce_book_id: 'a0Book000001',
-                       confirmation_type: 'OpenStax Confirmed Adoption', rollover_status: false,
-                       students: 10, school_year: year, base_year: SchoolYear.base_year_for(Time.zone.today))
+      stub_sfapi_adoptions(user, [sfapi_adoption(book: 'College Physics', students: 10, school_year: year)])
 
       get :overview
 
@@ -959,6 +937,118 @@ RSpec.describe AccountController, type: :controller do
       overview_as(faculty_status: :confirmed_faculty, is_profile_complete: true)
 
       expect(Nokogiri::HTML(response.body).at_css('h1.account-overview__title').text.squish).to eq('Welcome back')
+    end
+  end
+  describe 'when confirmed numbers cannot be loaded' do
+    let(:notice) { "We can't load your confirmed numbers right now" }
+
+    before { stub_sfapi_adoptions_down(user) }
+
+    def html_text(html)
+      CGI.unescapeHTML(Nokogiri::HTML(html).text)
+    end
+
+    it 'tells the instructor on Impact instead of showing zeros or inviting a first report' do
+      get :impact
+
+      expect(response).to have_http_status(:ok)
+      text = html_text(response.body)
+      expect(text).to include(notice)
+      expect(text).not_to include('Tell us how you use OpenStax')
+      expect(text).not_to include('starts with your first report')
+      expect(response.body).to include('impact-strip--locked')
+      expect(response.body).not_to include('You\'re up to date')
+    end
+
+    it 'does the same for the lifetime view and still lists pending reports' do
+      AdoptionReport.create!(user: user, book_title: 'College Physics', salesforce_book_name: 'College Physics',
+                             school_year: SchoolYear.current, source: 'books_modal', status: 'using', students: 120)
+
+      get :impact, params: { view: 'lifetime' }
+
+      expect(html_text(response.body)).to include(notice)
+      get :impact
+      expect(response.body).to include('+120 pending')
+      expect(response.body).to include('Reported by you')
+    end
+
+    it 'says so on the overview card, without the empty-state invitation' do
+      get :overview
+
+      expect(response.body).to include('id="overview-impact-unavailable"')
+      expect(html_text(response.body)).to include(notice)
+      expect(response.body).not_to include('Your impact starts here')
+    end
+
+    it 'keeps pending reports on the overview card' do
+      AdoptionReport.create!(user: user, book_title: 'College Physics', salesforce_book_name: 'College Physics',
+                             school_year: SchoolYear.current, source: 'books_modal', status: 'using', students: 120)
+
+      get :overview
+
+      expect(response.body).to include('account-impact-card__pending')
+    end
+
+    def due_for_check_in
+      user.update_columns(created_at: 3.years.ago)
+      UserBook.create!(user: user, book: Book.create!(book_uuid: SecureRandom.uuid, title: 'Biology 2e'))
+    end
+
+    it 'does not offer the annual check-in card' do
+      Timecop.travel(Time.zone.local(Time.zone.today.year, 10, 15)) do
+        due_for_check_in
+
+        get :overview
+
+        expect(response.body).not_to include('id="annual-check-in"')
+      end
+    end
+
+    %i[profile books].each do |page|
+      it "still renders #{page}" do
+        get page
+        expect(response).to have_http_status(:ok)
+      end
+    end
+
+    it 'does not say the instructor has told us about no books on the profile' do
+      get :profile
+
+      expect(response.body).not_to include('You haven’t told us about any books yet')
+      expect(html_text(response.body)).to include("We can't load this right now")
+    end
+  end
+
+  describe 'when sfapi has confirmed adoptions' do
+    it 'offers the annual check-in card when this year is not confirmed yet' do
+      stub_sfapi_adoptions(user, [])
+      Timecop.travel(Time.zone.local(Time.zone.today.year, 10, 15)) do
+        user.update_columns(created_at: 3.years.ago)
+        UserBook.create!(user: user, book: Book.create!(book_uuid: SecureRandom.uuid, title: 'Biology 2e'))
+
+        get :overview
+
+        expect(response.body).to include('id="annual-check-in"')
+      end
+    end
+
+    it 'shows the confirmed totals on Impact with the CMS or sfapi book name' do
+      stub_sfapi_adoptions(user, [sfapi_adoption(book: 'Calculus Vol 1', title: 'Calculus Volume 1', students: 75)])
+
+      get :impact
+
+      expect(response.body).to include('Calculus Volume 1')
+      expect(response.body).not_to include('(Book not available)')
+      expect(response.body).not_to include("We can't load your confirmed numbers")
+    end
+
+    it 'counts only OpenStax confirmed adoptions' do
+      stub_sfapi_adoptions(user, [sfapi_adoption(book: 'Physics', students: 400, confirmation_type: 'Third Party Adoption'),
+                                  sfapi_adoption(book: 'Biology', students: 30)])
+
+      get :impact
+
+      expect(assigns(:lifetime_stats)).to include(students: 30)
     end
   end
 end

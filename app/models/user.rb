@@ -167,8 +167,6 @@ class User < ApplicationRecord
   has_many :oauth_applications, through: :member_groups
   has_many :security_logs
   has_many :user_books, dependent: :destroy
-  # nullify, not destroy: Salesforce is the system of record for adoptions
-  has_many :adoptions, dependent: :nullify
   # user-owned reports (not a Salesforce mirror), so destroy is correct here
   has_many :adoption_reports, dependent: :destroy
   # Unverified "who teaches your class?" claims the user made as a student
@@ -439,7 +437,7 @@ class User < ApplicationRecord
     return false unless is_profile_complete?
 
     (which_books.blank? && !user_books.exists?) ||
-      (how_many_students.blank? && !adoptions.exists? && !adoption_reports.exists?) ||
+      (how_many_students.blank? && !adoption_reports.exists? && !adoptions.any?) ||
       (school.nil? && self_reported_school.blank?)
   end
 
@@ -605,6 +603,8 @@ class User < ApplicationRecord
 
     term = AnnualCheckIn.term_on(Time.zone.today)
     return if check_in_completed_at.present? && check_in_completed_at >= check_in_cycle_start(term)
+    return if term == :fall && adoption_reports.using.exists?(school_year: SchoolYear.current)
+    return unless adoptions.available?
     return if term == :fall && reported_using_this_school_year?
 
     term
@@ -615,7 +615,7 @@ class User < ApplicationRecord
   end
 
   def has_check_in_adoption_signal?
-    user_books.exists? || adoptions.exists? || adoption_reports.exists?
+    user_books.exists? || adoption_reports.exists? || adoptions.any?
   end
 
   def check_in_snoozed?
@@ -623,7 +623,7 @@ class User < ApplicationRecord
   end
 
   def annual_check_in_school_year_start
-    Time.zone.local(SchoolYear.base_year_for(Time.zone.today), 8, 1)
+    Time.zone.local(SchoolYear.base_year_for(Time.zone.today), SchoolYear::START_MONTH, 1)
   end
 
   def check_in_cycle_start(term)
@@ -635,8 +635,17 @@ class User < ApplicationRecord
     year = SchoolYear.current
     return true if adoption_reports.using.exists?(school_year: year)
 
-    adoptions.where(confirmation_type: 'OpenStax Confirmed Adoption', rollover_status: false)
-             .any? { |adoption| (adoption.school_year.presence || adoption.school_year_label) == year }
+    adoptions.confirmed_for(year).any?
+  end
+
+  # Confirmed adoptions, read from sfapi on first use (see Sfapi::UserAdoptions).
+  def adoptions
+    @adoptions ||= Sfapi::UserAdoptions.new(self)
+  end
+
+  def reload(*)
+    @adoptions = nil
+    super
   end
 
   # Titles reported as "using" for a school year, whether the report is still pending or
@@ -644,10 +653,7 @@ class User < ApplicationRecord
   # this, so they never disagree about which saved books are reported.
   def titles_reported_for(school_year)
     pending = adoption_reports.using.where(school_year: school_year).pluck(:book_title)
-    confirmed = adoptions.includes(:book)
-                         .where(confirmation_type: 'OpenStax Confirmed Adoption', rollover_status: false)
-                         .select { |adoption| (adoption.school_year.presence || adoption.school_year_label) == school_year }
-                         .filter_map { |adoption| adoption.book&.title }
+    confirmed = adoptions.confirmed_for(school_year).filter_map(&:title)
     (pending + confirmed).uniq
   end
 

@@ -1,14 +1,14 @@
 require 'rails_helper'
 
 describe User, '#annual_check_in_due?', type: :model do
-  # Freeze inside a school year (school year "2025 - 26" starts 2025-08-01)
+  # Freeze inside a school year (school year "2025 - 26" starts 2025-07-01)
   # so date-math edge cases (school-year start, 1-year-old accounts, the
   # 7-day snooze) are deterministic regardless of when the suite runs.
   around do |example|
     Timecop.freeze(Time.zone.local(2025, 11, 15, 12, 0, 0)) { example.run }
   end
 
-  let(:school_year_start) { Time.zone.local(2025, 8, 1) }
+  let(:school_year_start) { Time.zone.local(2025, 7, 1) }
   let(:old_enough_at) { 2.years.ago }
 
   def instructor(overrides = {})
@@ -80,8 +80,7 @@ describe User, '#annual_check_in_due?', type: :model do
 
     it 'is true when the signal comes from an Adoption instead of a UserBook' do
       user = instructor
-      Adoption.create!(salesforce_id: 'SF1', user: user, salesforce_name: 'Biology 2e', school_year: '2024 - 25',
-                       confirmation_type: 'OpenStax Confirmed Adoption', rollover_status: false)
+      stub_sfapi_adoptions(user, [sfapi_adoption(book: 'Biology 2e', school_year: '2024 - 25')])
 
       expect(user.annual_check_in_due?).to be true
     end
@@ -139,18 +138,35 @@ describe User, '#annual_check_in_due?', type: :model do
 
     it 'is false with a current-year confirmed adoption' do
       user = instructor
-      Adoption.create!(salesforce_id: 'SF2', user: user, school_year: '2025 - 26',
-                       confirmation_type: 'OpenStax Confirmed Adoption', rollover_status: false)
+      give_adoption_signal!(user)
+      stub_sfapi_adoptions(user, [sfapi_adoption(book: 'Biology 2e', school_year: '2025 - 26')])
 
       expect(user.annual_check_in_due?).to be false
     end
 
     it 'stays true with only a last-year adoption' do
       user = instructor
-      Adoption.create!(salesforce_id: 'SF3', user: user, school_year: '2024 - 25', salesforce_name: 'Biology 2e',
-                       confirmation_type: 'OpenStax Confirmed Adoption', rollover_status: false)
+      stub_sfapi_adoptions(user, [sfapi_adoption(book: 'Biology 2e', school_year: '2024 - 25')])
 
       expect(user.annual_check_in_due?).to be true
+    end
+
+    it 'is false while sfapi cannot say whether this year is confirmed' do
+      user = instructor
+      give_adoption_signal!(user)
+      stub_sfapi_adoptions_down(user)
+
+      expect(user.annual_check_in_due?).to be false
+    end
+
+    it 'does not ask sfapi when a local report already answers the fall question' do
+      user = instructor
+      give_adoption_signal!(user)
+      user.update_column(:salesforce_contact_id, '003A')
+      AdoptionReport.create!(user: user, book_title: 'Bio 101', school_year: '2025 - 26', source: 'books_modal', status: 'using')
+
+      expect(user.annual_check_in_due?).to be false
+      expect(WebMock).not_to have_requested(:get, /sfapi/)
     end
 
     it 'is true again once the snooze window (7 days) has passed' do

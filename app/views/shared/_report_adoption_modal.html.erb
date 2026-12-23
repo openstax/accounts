@@ -1,8 +1,8 @@
 <%
   today = Time.zone.today
-  current_school_year_start = today.month >= 8 ? today.year : today.year - 1
+  current_school_year_start = SchoolYear.base_year_for(today)
   school_year_range = (current_school_year_start - 2)..(current_school_year_start + 2)
-  current_school_year_label = "#{current_school_year_start} - #{(current_school_year_start + 1).to_s[-2, 2]}"
+  current_school_year_label = SchoolYear.label_for(current_school_year_start)
   school_year_options = school_year_range.to_a.map do |year|
     next_year_suffix = (year + 1).to_s[-2, 2]
     label = "#{year} - #{next_year_suffix}"

@@ -123,3 +123,9 @@
     color: var(--os-text-helper);
   }
 }
+
+.account-impact__notice {
+  @include set-font(body-regular);
+  margin: 0 0 16px;
+  color: var(--os-text-helper);
+}

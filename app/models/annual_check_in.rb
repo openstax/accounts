@@ -4,8 +4,6 @@
 class AnnualCheckIn
   Row = Struct.new(:key, :title, :abbreviation, :students, :how_using, :status, keyword_init: true)
 
-  CONFIRMED_ADOPTION = 'OpenStax Confirmed Adoption'.freeze
-
   # The only place the spring window is defined: [month, day] pairs, both ends inclusive.
   SPRING_WINDOW = { start: [1, 2], finish: [3, 15] }.freeze
 
@@ -127,7 +125,7 @@ class AnnualCheckIn
     end
 
     adoptions_for(school_year).each do |adoption|
-      title = adoption.book&.title || adoption.salesforce_name
+      title = adoption.title
       next if title.blank?
 
       how_using = adoption.how_using if AdoptionReport::HOW_USING_OPTIONS.include?(adoption.how_using)
@@ -142,8 +140,7 @@ class AnnualCheckIn
   end
 
   def adoptions_for(school_year)
-    user.adoptions.includes(:book).where(confirmation_type: CONFIRMED_ADOPTION, rollover_status: false)
-        .select { |adoption| (adoption.school_year.presence || adoption.school_year_label) == school_year }
+    user.adoptions.confirmed_for(school_year)
   end
 
   def abbreviation_by_title

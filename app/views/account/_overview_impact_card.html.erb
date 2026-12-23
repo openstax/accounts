@@ -6,6 +6,9 @@
     <p class="account-impact-card__reason"><%= t('overview_impact.empty_reason') %></p>
   <% else %>
     <h2 class="account-impact-card__heading" id="overview-impact-heading"><%= t('overview_impact.title') %></h2>
+    <% if impact.confirmed_unavailable? %>
+      <p class="account-impact-card__notice" id="overview-impact-unavailable" role="status"><%= t('overview_impact.unavailable') %></p>
+    <% end %>
     <% if impact.any_confirmed? %>
       <dl class="account-impact-card__stats">
         <div class="account-impact-card__stat">

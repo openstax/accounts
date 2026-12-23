@@ -21,18 +21,26 @@ RSpec.describe AdoptionBookCatalog do
   describe '.how_using_by_book_for' do
     let(:user) { FactoryBot.create(:user, :terms_agreed, role: 'instructor') }
 
-    def adopt(book, how_using, updated_at)
-      Adoption.create!(salesforce_id: SecureRandom.hex(9), user: user, salesforce_book_id: book.salesforce_book_id,
-                       how_using: how_using, updated_at: updated_at)
-    end
-
-    it 'keys by abbreviation through the title, even when salesforce_name differs, and keeps the newest answer' do
-      ap_bio = Book.create!(book_uuid: SecureRandom.uuid, title: 'AP® Biology', salesforce_name: 'AP Biology',
-                            salesforce_book_id: 'a0Z1')
-      adopt(ap_bio, AdoptionReport::HOW_USING_OPTIONS.second, 2.years.ago)
-      adopt(ap_bio, AdoptionReport::HOW_USING_OPTIONS.last, 1.day.ago)
+    it 'keys by abbreviation through the title and keeps the newest answer' do
+      Book.create!(book_uuid: SecureRandom.uuid, title: 'AP® Biology', salesforce_name: 'AP Biology')
+      stub_sfapi_adoptions(user, [
+        sfapi_adoption(book: 'AP Biology', school_year: '2024 - 25', how_using: AdoptionReport::HOW_USING_OPTIONS.second),
+        sfapi_adoption(book: 'AP Biology', school_year: '2026 - 27', how_using: AdoptionReport::HOW_USING_OPTIONS.last)
+      ])
 
       expect(described_class.how_using_by_book_for(user)).to eq('AP Bio' => AdoptionReport::HOW_USING_OPTIONS.last)
+    end
+
+    it 'falls back to the book name sfapi sends when the local catalog has no such title' do
+      stub_sfapi_adoptions(user, [sfapi_adoption(book: 'Calculus Vol 1', how_using: AdoptionReport::HOW_USING_OPTIONS.first)])
+
+      expect(described_class.how_using_by_book_for(user)).to eq('Calculus Vol 1' => AdoptionReport::HOW_USING_OPTIONS.first)
+    end
+
+    it 'is empty while sfapi is down' do
+      stub_sfapi_adoptions_down(user)
+
+      expect(described_class.how_using_by_book_for(user)).to eq({})
     end
   end
 end

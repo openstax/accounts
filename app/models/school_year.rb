@@ -1,11 +1,13 @@
 class SchoolYear
+  START_MONTH = 7
+
   class << self
     def current(date = Time.zone.today)
       label_for(base_year_for(date))
     end
 
     def base_year_for(date = Time.zone.today)
-      date.month >= 8 ? date.year : date.year - 1
+      date.month >= START_MONTH ? date.year : date.year - 1
     end
 
     def label_for(base_year)

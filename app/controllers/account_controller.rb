@@ -38,12 +38,9 @@ class AccountController < Newflow::BaseController
   end
 
   def profile
-    current_year = SchoolYear.current
-    adoptions = adoptions_for_current_user
-    @current_year_has_confirmed_adoption = adoptions.any? do |adoption|
-      (adoption.school_year.presence || adoption.school_year_label) == current_year
-    end
-    @last_adoption_reported_at = last_reported_at_for(adoptions)
+    @confirmed_adoptions_unavailable = !current_user.adoptions.available?
+    @current_year_has_confirmed_adoption = current_user.adoptions.confirmed_for(SchoolYear.current).any?
+    @last_adoption_reported_at = last_reported_at_for(current_user.adoptions.confirmed)
     render_account_page :profile, title: 'Profile'
   end
 
@@ -55,8 +52,7 @@ class AccountController < Newflow::BaseController
     @book_catalog = BookCatalog.new
     @saved_books = current_user.user_books.includes(:book).order(created_at: :desc)
 
-    # Book rows are kept in sync by the daily cron (BookCatalogSync) —
-    # don't call Salesforce from the request path.
+    # Book rows are kept in sync with the CMS by the daily cron (BookCatalogSync).
     @available_books = @book_catalog.available_books.presence || books_from_db
 
     saved_ids = @saved_books.map { |saved| saved.book&.book_uuid }.compact
@@ -88,11 +84,9 @@ class AccountController < Newflow::BaseController
     @view = requested_view.in?(%w[current lifetime]) ? requested_view : 'current'
     @current_school_year = SchoolYear.current
 
-    base_relation = adoptions_for_current_user.includes(:book)
-    current_year_relation = base_relation.where(school_year: @current_school_year)
-
-    @current_year_adoptions = sort_adoptions(current_year_relation.to_a)
-    @lifetime_adoptions = sort_adoptions(base_relation.to_a)
+    @confirmed_adoptions_unavailable = !current_user.adoptions.available?
+    @current_year_adoptions = sort_adoptions(current_user.adoptions.confirmed_for(@current_school_year))
+    @lifetime_adoptions = sort_adoptions(current_user.adoptions.confirmed)
     @active_adoptions = @view == 'lifetime' ? @lifetime_adoptions : @current_year_adoptions
 
     @current_year_stats = metrics_for(@current_year_adoptions)
@@ -225,19 +219,11 @@ class AccountController < Newflow::BaseController
     end
   end
 
-  def adoptions_for_current_user
-    Adoption.where(
-      user_id: current_user.id,
-      confirmation_type: 'OpenStax Confirmed Adoption',
-      rollover_status: false
-    )
-  end
-
   def sort_adoptions(adoptions)
     adoptions.sort_by do |adoption|
       [
         -(adoption.base_year || adoption.school_year_start || -Float::INFINITY),
-        adoption.book&.title.to_s.downcase
+        adoption.title.to_s.downcase
       ]
     end
   end
@@ -250,19 +236,13 @@ class AccountController < Newflow::BaseController
 
     {
       students: students,
-      books: adoptions.map { |adoption| adoption.book&.id || adoption.salesforce_book_id }.compact.uniq.count,
-      years: adoptions.map { |adoption| adoption.school_year.presence || adoption.school_year_label }.compact.uniq.count,
+      books: adoptions.filter_map(&:book_key).uniq.count,
+      years: adoptions.filter_map(&:school_year_label).uniq.count,
       savings: savings
     }
   end
 
   def last_reported_at_for(adoptions)
-    timestamps = adoptions.filter_map do |adoption|
-      adoption.confirmation_date ||
-        adoption.updated_at ||
-        adoption.created_at
-    end
-
-    timestamps.max
+    adoptions.filter_map(&:confirmation_date).max
   end
 end

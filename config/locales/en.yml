@@ -1231,6 +1231,14 @@ en:
     quick_action_title: Count your students
     quick_action_body: Add the books you teach with this term. It takes about a minute.
     quick_action_cta: Count my students →
+    unavailable: We can't load your confirmed numbers right now. Your reports are saved, and we'll show the totals again when we can reach them.
+
+  impact_unavailable:
+    heading: Your confirmed impact
+    panel_copy: We can't load your confirmed numbers right now. Please check back in a little while.
+    notice: We can't load your confirmed numbers right now. Anything you report is saved and will count once we can confirm it.
+    strip_label: Confirmed totals can't be loaded right now.
+    profile: We can't load this right now
 
   impact_review_hold:
     chip: "We're checking this one"

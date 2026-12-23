@@ -11,7 +11,7 @@
         </thead>
         <tbody>
           <% adoptions.each do |adoption| %>
-            <% book_value = adoption.book&.title %>
+            <% book_value = adoption.title %>
             <% book_link = adoption.book&.webview_rex_link.presence || adoption.book&.html_url.presence %>
             <tr>
               <td>
@@ -21,7 +21,7 @@
                   <%= book_value.present? ? book_value : '(Book not available)' %>
                 <% end %>
               </td>
-              <td><%= adoption.school_year.presence || adoption.school_year_label || '—' %></td>
+              <td><%= adoption.school_year_label || '—' %></td>
               <td><%= adoption.students.present? ? number_with_delimiter(adoption.students) : '—' %></td>
             </tr>
           <% end %>

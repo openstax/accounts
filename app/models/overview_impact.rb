@@ -1,9 +1,7 @@
 # What the overview's "Your impact" card shows for one instructor: lifetime numbers from
-# Salesforce-confirmed adoptions, how many saved books they have answered for this year, and
-# whatever this year's reports are still waiting on confirmation.
+# Salesforce-confirmed adoptions (read from sfapi), how many saved books they have answered for
+# this year, and whatever this year's reports are still waiting on confirmation.
 class OverviewImpact
-  CONFIRMED_ADOPTION = 'OpenStax Confirmed Adoption'.freeze
-
   attr_reader :user
 
   def initialize(user)
@@ -23,7 +21,7 @@ class OverviewImpact
   end
 
   def years
-    @years ||= adoptions.filter_map { |adoption| adoption.school_year.presence || adoption.school_year_label }.uniq.size
+    @years ||= adoptions.filter_map(&:school_year_label).uniq.size
   end
 
   def saved_books_count
@@ -42,9 +40,14 @@ class OverviewImpact
     @pending ||= PendingImpact.new(user)
   end
 
-  # Nothing confirmed and nothing waiting: the card invites a first report.
+  def confirmed_unavailable?
+    !user.adoptions.available?
+  end
+
+  # Nothing confirmed and nothing waiting: the card invites a first report. Never while the
+  # confirmed numbers can't be loaded, since they might not be nothing.
   def empty?
-    !any_confirmed? && !pending.any?
+    !confirmed_unavailable? && !any_confirmed? && !pending.any?
   end
 
   private
@@ -54,6 +57,6 @@ class OverviewImpact
   end
 
   def adoptions
-    @adoptions ||= Adoption.where(user_id: user.id, confirmation_type: CONFIRMED_ADOPTION, rollover_status: false).to_a
+    @adoptions ||= user.adoptions.confirmed
   end
 end

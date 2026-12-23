@@ -8,16 +8,16 @@ class AdoptionBookCatalog
   end
 
   # {abbreviation => how_using} from the user's most recent adoption of each book,
-  # so the modal can prefill what they said last time.
-  # Keyed through the title because Book#salesforce_name differs from the
-  # abbreviation for some books (e.g. "AP Biology" vs "AP Bio").
+  # so the modal can prefill what they said last time. The catalog title is tried first
+  # so an edition sfapi names differently still lands on the abbreviation the modal uses.
   def self.how_using_by_book_for(user)
     abbreviation_by_title = new.books.to_h { |book| [book.title, book.salesforce_abbreviation] }
 
-    user.adoptions.includes(:book).where.not(how_using: [nil, ''])
-        .order(updated_at: :desc, id: :desc)
+    user.adoptions.all.select { |adoption| adoption.how_using.present? }
+        .sort_by { |adoption| [adoption.school_year_start || 0, adoption.confirmation_date || Date.new(0)] }
+        .reverse
         .each_with_object({}) do |adoption, map|
-      name = abbreviation_by_title[adoption.book&.title] || adoption.book&.salesforce_name
+      name = abbreviation_by_title[adoption.title] || adoption.book_name
       next if name.blank? || map.key?(name) || !AdoptionReport::HOW_USING_OPTIONS.include?(adoption.how_using)
 
       map[name] = adoption.how_using

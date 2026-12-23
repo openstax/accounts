@@ -153,10 +153,8 @@ describe 'Spring check-in', type: :model do
     end
 
     it 'includes a confirmed adoption for this year even when the book was never saved' do
-      chemistry = Book.create!(book_uuid: SecureRandom.uuid, title: 'Chemistry 2e', salesforce_book_id: 'a0Chem')
-      Adoption.create!(salesforce_id: 'SF1', user: user, school_year: '2025 - 26', students: 75,
-                       salesforce_book_id: chemistry.salesforce_book_id, confirmation_type: 'OpenStax Confirmed Adoption',
-                       rollover_status: false)
+      Book.create!(book_uuid: SecureRandom.uuid, title: 'Chemistry 2e', salesforce_name: 'Chemistry')
+      stub_sfapi_adoptions(user, [sfapi_adoption(book: 'Chemistry', school_year: '2025 - 26', students: 75)])
 
       expect(check_in.rows).to contain_exactly(have_attributes(title: 'Chemistry 2e', students: 75))
     end

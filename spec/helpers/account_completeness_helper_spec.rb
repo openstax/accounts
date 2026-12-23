@@ -41,13 +41,22 @@ RSpec.describe AccountCompletenessHelper, type: :helper do
       expect(books_item[:done]).to eq(true)
     end
 
-    it 'marks adoption done from either a confirmed Adoption or a self-reported AdoptionReport' do
+    it 'marks adoption done from either a confirmed adoption or a self-reported AdoptionReport' do
       user.adoption_reports.create!(
         book_title: 'Intro to Sociology', school_year: SchoolYear.current, source: 'books_modal', status: 'using'
       )
 
       summary = helper.account_completeness_summary(user)
       adoption_item = summary[:items].find { |item| item[:key] == :adoption }
+
+      expect(adoption_item[:done]).to eq(true)
+    end
+
+    it 'marks adoption done from a confirmed adoption sfapi returns' do
+      user.update!(role: :instructor)
+      stub_sfapi_adoptions(user, [sfapi_adoption])
+
+      adoption_item = helper.account_completeness_summary(user)[:items].find { |item| item[:key] == :adoption }
 
       expect(adoption_item[:done]).to eq(true)
     end

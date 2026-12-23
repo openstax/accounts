@@ -1,6 +1,6 @@
 # A user-reported adoption signal (from the books-page modal or the annual
-# check-in). Distinct from Adoption, which mirrors Salesforce-confirmed
-# adoptions: reports are owned by Accounts and pushed to Salesforce later.
+# check-in). Distinct from Sfapi::Adoption, the confirmed adoptions read from sfapi:
+# reports are owned by Accounts and pushed to Salesforce through sfapi.
 class AdoptionReport < ApplicationRecord
   # considering and browsing are local answers from the Books tab; only using is ever pushed.
   VALID_STATUSES = %w[using not_using considering browsing].freeze
@@ -50,13 +50,11 @@ class AdoptionReport < ApplicationRecord
   scope :needing_review, -> { where(review_status: 'needs_review') }
 
   def self.current_school_year_label
-    today = Time.zone.today
-    start_year = today.month >= 8 ? today.year : today.year - 1
-    "#{start_year} - #{(start_year + 1).to_s[-2, 2]}"
+    SchoolYear.current
   end
 
   # Parses the leading 4-digit start year out of labels like "2026 - 27",
-  # mirroring Adoption#school_year_start.
+  # mirroring Sfapi::Adoption#school_year_start.
   def school_year_start
     year_prefix = school_year.to_s[/\A(\d{4})/, 1]
     Integer(year_prefix) if year_prefix.present?

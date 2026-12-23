@@ -2,7 +2,7 @@ require 'rails_helper'
 
 RSpec.describe ImpactMilestones do
   def adoption(year:, students: 0, savings: 0)
-    Adoption.new(base_year: year, students: students, savings: savings)
+    Sfapi::Adoption.new({ 'base_year' => year, 'students' => students, 'savings' => savings })
   end
 
   describe '.for' do
@@ -63,7 +63,7 @@ RSpec.describe ImpactMilestones do
     end
 
     it 'ignores adoptions with no derivable school year' do
-      adoptions = [adoption(year: 2024, students: 50), Adoption.new(students: 999)]
+      adoptions = [adoption(year: 2024, students: 50), Sfapi::Adoption.new({ 'students' => 999 })]
 
       result = described_class.for(adoptions)
 

@@ -2,7 +2,7 @@ require 'rails_helper'
 
 feature 'report a book you use modal', js: true do
   let!(:biology) do
-    Book.create!(book_uuid: SecureRandom.uuid, title: 'Biology 2e', salesforce_name: 'Biology', salesforce_book_id: 'a0BBIO')
+    Book.create!(book_uuid: SecureRandom.uuid, title: 'Biology 2e', salesforce_name: 'Biology')
   end
 
   before do
@@ -63,8 +63,7 @@ feature 'report a book you use modal', js: true do
   end
 
   scenario 'prefills how the user said they use a book last time and submits the Salesforce abbreviation' do
-    Adoption.create!(salesforce_id: 'a0A001', user: instructor, salesforce_book_id: 'a0BBIO',
-                     how_using: AdoptionReport::HOW_USING_OPTIONS[1])
+    stub_sfapi_adoptions(instructor, [sfapi_adoption(book: 'Biology', how_using: AdoptionReport::HOW_USING_OPTIONS[1])])
     newflow_log_in_user('instructor@openstax.org', 'password')
 
     visit(account_overview_path)
@@ -84,8 +83,7 @@ feature 'report a book you use modal', js: true do
   end
 
   scenario 'preselects the book named by data-report-adoption-book, and clears it for a trigger without one' do
-    Adoption.create!(salesforce_id: 'a0A002', user: instructor, salesforce_book_id: 'a0BBIO',
-                     how_using: AdoptionReport::HOW_USING_OPTIONS[2])
+    stub_sfapi_adoptions(instructor, [sfapi_adoption(book: 'Biology', how_using: AdoptionReport::HOW_USING_OPTIONS[2])])
     newflow_log_in_user('instructor@openstax.org', 'password')
 
     visit(account_overview_path)

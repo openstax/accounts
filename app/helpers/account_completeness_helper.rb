@@ -44,7 +44,7 @@ module AccountCompletenessHelper
     case key
     when :school then user.school.present? || user.self_reported_school.present?
     when :books then user.user_books.exists?
-    when :adoption then user.adoptions.exists? || user.adoption_reports.exists?
+    when :adoption then user.adoption_reports.exists? || user.adoptions.any?
     when :lms then user.lms_answered?
     end
   end

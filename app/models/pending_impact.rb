@@ -1,10 +1,9 @@
-# This school year's "using" reports that Salesforce hasn't confirmed yet. Confirmed adoptions
-# only arrive with the nightly sync, so without this a report wouldn't change anything the
-# instructor sees until the next day. A report stops being pending once a confirmed adoption
-# for the same book and school year exists.
+# This school year's "using" reports that Salesforce hasn't confirmed yet. Salesforce takes a
+# few minutes to turn a report into an adoption, so without this a report wouldn't change
+# anything the instructor sees until then. A report stops being pending once a confirmed
+# adoption for the same book and school year exists. While sfapi can't be reached nothing
+# counts as confirmed, so every report stays pending.
 class PendingImpact
-  CONFIRMED_ADOPTION = 'OpenStax Confirmed Adoption'.freeze
-
   attr_reader :school_year
 
   def initialize(user, school_year: SchoolYear.current)
@@ -41,9 +40,7 @@ class PendingImpact
   end
 
   def confirmed_keys
-    @confirmed_keys ||= @user.adoptions.includes(:book)
-                             .where(confirmation_type: CONFIRMED_ADOPTION, rollover_status: false)
-                             .select { |adoption| (adoption.school_year.presence || adoption.school_year_label) == school_year }
-                             .map { |adoption| [adoption.book&.id, adoption.book&.salesforce_name, adoption.book&.title] }
+    @confirmed_keys ||= @user.adoptions.confirmed_for(school_year)
+                             .map { |adoption| [adoption.book&.id, adoption.book_name, adoption.title] }
   end
 end

@@ -119,13 +119,19 @@ RSpec.describe AdoptionReport, type: :model do
   end
 
   describe '.current_school_year_label' do
-    it 'returns the year starting in August of the current calendar year when after July' do
-      travel_to(Time.zone.local(2026, 9, 1)) do
+    it 'returns the year starting in July of the current calendar year when on or after July 1' do
+      travel_to(Time.zone.local(2026, 7, 1)) do
         expect(described_class.current_school_year_label).to eq('2026 - 27')
       end
     end
 
-    it 'returns the previous year start when before August' do
+    it 'still returns the previous year on June 30' do
+      travel_to(Time.zone.local(2026, 6, 30, 23, 0)) do
+        expect(described_class.current_school_year_label).to eq('2025 - 26')
+      end
+    end
+
+    it 'returns the previous year start when before July' do
       travel_to(Time.zone.local(2026, 3, 1)) do
         expect(described_class.current_school_year_label).to eq('2025 - 26')
       end

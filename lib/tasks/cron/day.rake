@@ -22,10 +22,6 @@ namespace :cron do
       BookCatalogSync.call
     end
 
-    cron_step('Salesforce::AdoptionSync.call') do
-      Salesforce::AdoptionSync.call
-    end
-
     cron_step('PushAdoptionReports.call_for_all_unpushed') do
       PushAdoptionReports.call_for_all_unpushed
     end

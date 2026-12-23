@@ -15,8 +15,7 @@ RSpec.describe AccountController, type: :controller do
 
   before do
     controller.sign_in! user
-    Adoption.create!(salesforce_id: 'SF_WORDING', user: user, confirmation_type: 'OpenStax Confirmed Adoption',
-                     rollover_status: false, school_year: SchoolYear.current, students: 415, salesforce_book_id: nil)
+    stub_sfapi_adoptions(user, [sfapi_adoption(book: nil, students: 415)])
     AdoptionReport.create!(user: user, book_title: 'College Physics', salesforce_book_name: 'College Physics',
                            school_year: SchoolYear.current, source: 'books_modal', status: 'using', students: 120)
   end
@@ -29,10 +28,18 @@ RSpec.describe AccountController, type: :controller do
   end
 
   it 'never says adoption on the impact page for an instructor with nothing reported' do
-    Adoption.delete_all
     AdoptionReport.delete_all
+    stub_sfapi_adoptions(user, [])
     get :impact
     expect(visible_text(response.body)).not_to match(/adoption/i)
+  end
+
+  it 'never says adoption on the impact or overview page while confirmed numbers cannot be loaded' do
+    stub_sfapi_adoptions_down(user)
+    %i[impact overview profile].each do |page|
+      get page
+      expect(visible_text(response.body)).not_to match(/adoption/i)
+    end
   end
 
   it 'never says adoption in the report modal' do
