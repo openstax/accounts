@@ -25,10 +25,12 @@ feature 'Admin oauth app create and edit', js: true do
       click_link 'Edit'
 
       fill_in 'Lead application source', with: 'App Source Blah'
+      fill_in 'Roles', with: "admin\nContent Managers"
 
       click_button 'Submit'
 
       expect(page).to have_content("App Source Blah")
+      expect(page).to have_css('ul.available-roles li', text: 'Content Managers')
     end
   end
 end

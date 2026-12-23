@@ -101,6 +101,21 @@
   <% end %>
   
   <% if @user.is_administrator? %>
+    <%= content_tag :div,
+        class: "form-group#{' has-error' if application.errors[:available_roles].present?}" do %>
+      <%= f.label :available_roles_text, 'Roles', class: 'col-sm-2 control-label' %>
+      <div class="col-sm-10">
+        <%= f.text_area :available_roles_text, class: 'form-control', rows: 6 %>
+        <%= doorkeeper_errors_for application, :available_roles %>
+        <span class="help-block">
+          One role per line. On a user's "Apps &amp; access" panel, admins tick these
+          instead of typing them. Leave it empty to keep the free-text box.
+        </span>
+      </div>
+    <% end %>
+  <% end %>
+
+  <% if @user.is_administrator? %>
     <div>
       <%= label_tag(@member_ids, "OAuth Admins", class: 'col-sm-2 control-label') %>
       <div class="col-sm-10">

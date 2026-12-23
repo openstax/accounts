@@ -167,6 +167,28 @@ feature 'Admin user pages', js: true do
         end
       end
 
+      it "ticks roles from the app's role list" do
+        FactoryBot.create :doorkeeper_application, name: 'OpenStax CMS',
+                                                   available_roles: ['admin', 'Content Managers', 'Marketing']
+
+        visit "/admin/users/#{@target_user.id}/edit"
+        select 'OpenStax CMS', from: 'add-application-select'
+        click_button 'Add Application'
+
+        within('#application-users-list') do
+          check 'Content Managers'
+          check 'Marketing'
+        end
+        click_button 'Save'
+
+        expect(page).to have_content('successfully updated')
+        within('#application-users-list') do
+          expect(page).to have_checked_field('Content Managers', exact: true)
+          expect(page).to have_unchecked_field('admin', exact: true)
+        end
+        expect(@target_user.application_users.reload.first.roles).to eq ['Content Managers', 'Marketing']
+      end
+
       it 'can remove a linked Salesforce contact with the Remove link control' do
         @target_user.update_attribute(:salesforce_contact_id, 'existingContactId')
 

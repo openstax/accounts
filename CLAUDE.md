@@ -162,6 +162,8 @@ The log's active-filter chips come from `Admin::SearchSecurityLog.parse_filter_t
 
 **SheerID block on the user page** (`admin/users/_sheerid_verification`) keeps the status badge and verification id visible and puts the details and recent activity in a `<details>` that starts closed, because it ran to a dozen rows on every educator's page. Specs must click its `<summary>` (`find('summary', text: ...)`) before asserting on anything inside.
 
+**App roles on the user page.** An app's role list (`oauth_applications.available_roles`, one per line on the app's edit page) turns that app's roles box on the user page into checkboxes. `update_application_users` refuses a role that isn't on the list, except one the user already holds: a role taken off the list stays, shown in amber, until someone unticks it. Apps with no list keep the comma-separated text box, so list entries can't contain commas. The rows are server-rendered by `admin/users/_application_user`, and "Add Application" copies that app's `<template>` from the page. Each app whose roles change is also logged as `user_updated_by_admin` against the user whose roles changed, with `admin_id`, so it shows under that user's Security Log link; the edit's own entry is logged against the admin and carries only `params[:user]`.
+
 A **new** helper file under `app/helpers/` is not picked up by a running dev server -- Rails builds its helper list at boot, and the reloader only tracks changes to files that already existed. Adding a helper means restarting the server, and a phased puma restart re-forks the same preloaded image, so it has to be a full one.
 
 ### OAuth / Doorkeeper

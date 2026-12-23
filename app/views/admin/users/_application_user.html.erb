@@ -1,0 +1,43 @@
+<%# locals: application, roles, index, tutor_url %>
+<% field = "application_users[#{index}]" %>
+<li data-app-id="<%= application.id %>" class="application-user">
+  <%= hidden_field_tag "#{field}[application_id]", application.id, id: nil %>
+  <strong><%= application.name %></strong>
+  <% if tutor_url.present? %>
+    | <%= link_to 'User info on Tutor', tutor_url %>
+  <% end %>
+  |
+  <a href="#" class="remove-application-user" data-app-name="<%= application.name %>"
+     aria-label="Remove <%= application.name %>">
+    <span class="fa fa-trash" aria-hidden="true"></span>
+  </a>
+
+  <% if application.available_roles.any? %>
+    <% off_list = roles.reject { |role| application.available_role(role) } %>
+    <fieldset class="application-user-roles">
+      <legend class="sr-only">Roles for <%= application.name %></legend>
+      <%# Keeps the roles key when every box is cleared. %>
+      <%= hidden_field_tag "#{field}[roles][]", '', id: nil %>
+      <% application.available_roles.each do |role| %>
+        <label class="checkbox-inline">
+          <%= check_box_tag "#{field}[roles][]", role,
+                            roles.any? { |held| held.casecmp?(role) }, id: nil %>
+          <%= role %>
+        </label>
+      <% end %>
+      <% off_list.each do |role| %>
+        <label class="checkbox-inline text-warning">
+          <%= check_box_tag "#{field}[roles][]", role, true, id: nil %>
+          <%= role %> (not in this app's role list)
+        </label>
+      <% end %>
+    </fieldset>
+  <% else %>
+    <div class="application-user-roles">
+      <label>
+        Roles (comma-separated):
+        <%= text_field_tag "#{field}[roles]", roles.join(', '), id: nil %>
+      </label>
+    </div>
+  <% end %>
+</li>
