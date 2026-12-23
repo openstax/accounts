@@ -9,12 +9,10 @@ class CreateBooks < ActiveRecord::Migration[6.1]
       t.boolean :assignable_book, default: false, null: false
       t.string :webview_rex_link
       t.string :html_url
-      t.string :salesforce_book_id
 
       t.timestamps
     end
 
     add_index :books, :book_uuid, unique: true, if_not_exists: true
-    add_index :books, :salesforce_book_id, unique: true, if_not_exists: true
   end
 end

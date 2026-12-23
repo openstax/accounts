@@ -24,18 +24,7 @@ class Book < ApplicationRecord
     book.webview_rex_link = attrs[:webview_rex_link].to_s if attrs[:webview_rex_link].present?
     book.html_url         = attrs[:html_url].to_s if attrs[:html_url].present?
 
-    # transaction so a failed save! can't leave another book stripped of its salesforce_book_id
-    transaction do
-      if attrs[:salesforce_book_id].present?
-        sf_id = attrs[:salesforce_book_id].to_s
-        if book.salesforce_book_id != sf_id
-          where.not(id: book.id).where(salesforce_book_id: sf_id).update_all(salesforce_book_id: nil)
-        end
-        book.salesforce_book_id = sf_id
-      end
-
-      book.save! if book.new_record? || book.changed?
-    end
+    book.save! if book.new_record? || book.changed?
     book
   end
 end
