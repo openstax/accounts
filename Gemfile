@@ -164,7 +164,9 @@ gem 'chronic'
 # Salesforce
 # >= 9.0 uses the client-credentials OAuth flow (Salesforce retires username-password in Spring '27);
 # 10.0 follows converted Leads to their Contact and drops dead Lead fields
-gem 'openstax_salesforce', '~> 11.3'
+# Switch to '~> 11.4' once 11.4.0 is released.
+gem 'openstax_salesforce', git: 'https://github.com/openstax/openstax_salesforce.git',
+                           branch: 'school-change-requested'
 
 # Allows 'ap' alternative to 'pp', used in a mailer
 gem 'awesome_print'
