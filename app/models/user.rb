@@ -189,7 +189,15 @@ class User < ApplicationRecord
   end
 
   def school_change_pending?
-    school_change_requested_at.present?
+    requested_school_name.present?
+  end
+
+  # Until the latest answer is on the Contact, a Contact read from Salesforce
+  # says nothing about it.
+  def school_answer_unsent?(as_of:)
+    return false if school_change_requested_at.blank?
+
+    school_change_pushed_at.blank? || school_change_pushed_at >= as_of
   end
 
   # The School behind self_reported_school, which `school` is not while a
@@ -199,8 +207,10 @@ class User < ApplicationRecord
   end
 
   def clear_school_change_request
-    self.school_change_requested_at = nil
+    self.requested_school_name = nil
     self.requested_school = nil
+    self.school_change_requested_at = nil
+    self.school_change_pushed_at = nil
   end
 
   def most_accurate_school_name

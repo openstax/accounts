@@ -7,7 +7,7 @@
 # everywhere downstream.
 #
 # An educator linked to a Salesforce Contact is the exception: their answer is
-# kept as a request, and `school` stays put until the Contact itself changes.
+# kept as a request, and `school` stays put until Salesforce closes the review.
 class UpdateSelfReportedSchool
 
   lev_routine express_output: :user
@@ -31,6 +31,7 @@ class UpdateSelfReportedSchool
       user.clear_school_change_request
     end
     user.self_reported_school = name
+    mark_unsent(user) if user.school_managed_in_salesforce? && answer_from(user) != previous_answer
 
     user.save
     transfer_errors_from(user, { type: :verbatim }, true)
@@ -45,17 +46,24 @@ class UpdateSelfReportedSchool
   private
 
   def answer_from(user)
-    [user.self_reported_school, user.self_reported_school_record&.id]
+    [
+      user.self_reported_school&.strip, user.self_reported_school_record&.id,
+      user.requested_school_name
+    ]
   end
 
   # Emptying the field, or naming the school already on file, asks for nothing.
   def request_school_change(user, reported_school, name)
-    if name.blank? || (reported_school.present? && reported_school == user.school)
-      return user.clear_school_change_request
-    end
+    on_file = reported_school.present? && reported_school == user.school
+    user.requested_school_name = (name&.strip unless on_file)
+    user.requested_school =
+      (reported_school unless user.requested_school_name.blank? || reported_school&.placeholder?)
+  end
 
-    user.requested_school = (reported_school unless reported_school&.placeholder?)
-    user.school_change_requested_at = Time.current
+  # Truncated to the column's precision: the push matches on this value.
+  def mark_unsent(user)
+    user.school_change_requested_at = Time.current.floor(6)
+    user.school_change_pushed_at = nil
   end
 
   # A fuzzy match links a School but never overwrites what the user typed --

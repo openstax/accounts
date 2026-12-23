@@ -188,7 +188,7 @@ describe Admin::UsersController, type: :controller do
       educator = FactoryBot.create :user, role: :instructor, salesforce_contact_id: '003CONTACT',
                                           self_reported_school: requested.name,
                                           requested_school: requested,
-                                          school_change_requested_at: Time.current
+                                          requested_school_name: requested.name
 
       expect(UpdateSelfReportedSchool).not_to receive(:call)
 

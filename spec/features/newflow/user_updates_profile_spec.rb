@@ -94,15 +94,15 @@ feature 'User updates profile', js: true do
     end
 
     scenario 'sees that a school change is waiting for review' do
-      expect(page).to have_no_text("We're reviewing")
+      expect(page).to have_no_text('Waiting for review')
 
       find('#self-reported-school').click
       fill_in 'school_name', with: 'Rice'
       find('.school-autocomplete-results li', text: 'Rice University', match: :first).click
       find('.glyphicon-ok').click
 
-      notice = "We're reviewing your change to Rice University. " \
-               'Until we finish, the school on file for you is Houston City College.'
+      notice = "Waiting for review. Until it's approved, " \
+               'your adoptions go to Houston City College.'
       expect(page).to have_text(notice)
 
       visit '/i/profile'

@@ -7,6 +7,7 @@ class UpdateUserContactInfo
     '*/5 * * * *', checkin_margin: 5, max_runtime: 60, timezone: 'UTC'
   )
   BATCH_SIZE = 2000
+  ACCOUNT_ID_SUFFIX = /\s*\([a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?\)\z/.freeze
   WATERMARK_OVERLAP = 15.minutes
 
   COLLEGE_TYPES = [
@@ -58,6 +59,7 @@ class UpdateUserContactInfo
 
     loop do
       totals[:pages] += 1
+      @fetched_at = Time.current
       contacts = salesforce_contact_batch(since: since, after_id: after_id)
       process_contacts(contacts).each do |key, value|
         totals[key] += value
@@ -92,7 +94,10 @@ class UpdateUserContactInfo
 
   def contact_batch_query(since:, after_id: nil)
     query = OpenStax::Salesforce::Remote::Contact
-            .select(:id, :email, :faculty_verified, :school_type, :adoption_status, :accounts_uuid)
+            .select(
+              :id, :email, :faculty_verified, :school_type, :adoption_status, :accounts_uuid,
+              :school_change_requested
+            )
             .where('Accounts_UUID__c != null')
             .where("LastModifiedDate >= #{since.utc.iso8601}")
     query = query.where('Id > ?', after_id) if after_id.present?
@@ -211,16 +216,34 @@ class UpdateUserContactInfo
     user.school_type = map_school_type(sf_contact.school_type)
     user.school_location = map_school_location(sf_school&.school_location)
     apply_adoption_fields!(user, sf_contact, sf_school)
+    sync_school_change_request!(user, sf_contact)
 
     return true if missing_cached_school?(user, school, sf_school)
 
     user.school = school
-    user.clear_school_change_request if user.school_id_changed? || requested_school_applied?(user)
     false
   end
 
-  def requested_school_applied?(user)
-    user.school.present? && user.requested_school_id == user.school_id
+  def sync_school_change_request!(user, sf_contact)
+    return user.clear_school_change_request if user.student?
+    return if user.school_answer_unsent?(as_of: @fetched_at)
+
+    requested = sf_contact.school_change_requested.to_s.sub(ACCOUNT_ID_SUFFIX, '').presence
+    return close_school_change_request!(user, sf_contact.school&.name) if requested.nil?
+
+    user.requested_school = nil if requested != user.requested_school_name
+    user.requested_school_name = requested
+  end
+
+  # Approved, declined and "no review needed" all end here, so the profile goes
+  # back to showing the school on the Contact.
+  def close_school_change_request!(user, confirmed_name)
+    if user.school_change_pending? && confirmed_name.present? &&
+       confirmed_name != School::PLACEHOLDER_NAME
+      user.self_reported_school = confirmed_name
+    end
+
+    user.clear_school_change_request
   end
 
   def missing_cached_school?(user, school, sf_school)

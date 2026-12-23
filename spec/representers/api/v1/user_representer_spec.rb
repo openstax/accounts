@@ -71,6 +71,23 @@ describe Api::V1::UserRepresenter, type: :representer do
     end
   end
 
+  context 'requested_school_name' do
+    def private_hash
+      representer.to_hash(user_options: {include_private_data: true})
+    end
+
+    it 'is private' do
+      user.requested_school_name = 'Rice University'
+      expect(representer.to_hash).not_to have_key('requested_school_name')
+      expect(private_hash['requested_school_name']).to eq 'Rice University'
+    end
+
+    it 'is null when no change is waiting' do
+      expect(private_hash).to have_key('requested_school_name')
+      expect(private_hash['requested_school_name']).to be_nil
+    end
+  end
+
   context 'school_name' do
     it 'is not there normally' do
       expect(representer.to_hash).not_to have_key('school_name')

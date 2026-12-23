@@ -491,8 +491,8 @@ pl:
         self_reported_school: Zgłoszona przez Ciebie szkoła
         self_reported_school_blank: Dodaj swoją szkołę
         self_reported_school_placeholder: Nazwa szkoły
-        school_change_pending: "Sprawdzamy zmianę Twojej szkoły na: %{requested}. Do tego czasu w naszych danych pozostaje: %{current}."
-        school_change_pending_no_current: "Sprawdzamy zmianę Twojej szkoły na: %{requested}."
+        school_change_pending: "Czeka na weryfikację. Do czasu zatwierdzenia Twoje adopcje są przypisywane do: %{current}."
+        school_change_pending_no_current: "Czeka na weryfikację."
 
     signup:
       exit_if_logged_in:

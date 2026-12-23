@@ -89,6 +89,9 @@ describe UpdateSelfReportedSchool, type: :routine do
       expect(educator).to be_school_change_pending
       expect(educator.school).to eq current_school
       expect(educator.requested_school).to eq school
+      expect(educator.requested_school_name).to eq 'Rice University'
+      expect(educator.school_change_requested_at).to be_present
+      expect(educator.school_change_pushed_at).to be_nil
       expect(educator.self_reported_school).to eq 'Rice University'
       expect(educator.most_accurate_school_name).to eq 'Houston City College'
     end
@@ -98,6 +101,7 @@ describe UpdateSelfReportedSchool, type: :routine do
 
       expect(educator).to be_school_change_pending
       expect(educator.requested_school).to be_nil
+      expect(educator.requested_school_name).to eq 'Hogwarts Academy'
       expect(educator.self_reported_school).to eq 'Hogwarts Academy'
     end
 
@@ -123,6 +127,15 @@ describe UpdateSelfReportedSchool, type: :routine do
       expect(educator).not_to be_school_change_pending
       expect(educator.school).to eq current_school
       expect(educator.self_reported_school).to be_nil
+    end
+
+    it 'marks a withdrawal as not yet sent' do
+      report('Rice', school.id)
+      educator.update!(school_change_pushed_at: Time.current)
+      report(current_school.name, current_school.id)
+
+      expect(educator.school_change_requested_at).to be_present
+      expect(educator.school_change_pushed_at).to be_nil
     end
 
     it 'does not push a request that is repeated' do

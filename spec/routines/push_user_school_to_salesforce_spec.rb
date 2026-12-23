@@ -143,14 +143,69 @@ describe PushUserSchoolToSalesforce, type: :routine do
 
     it 'sends the requested school, not the one on file, while a change is pending' do
       requested = FactoryBot.create :school, salesforce_id: '001REQUESTED1'
-      instructor.update!(requested_school: requested, school_change_requested_at: Time.current)
-      remote_contact = double('Contact')
+      instructor.update!(requested_school: requested, requested_school_name: 'Rice University')
+      remote_contact = double('Contact', self_reported_school: nil)
       allow(contact_remote).to receive(:find).with('a0CONTACT001').and_return(remote_contact)
       expect(remote_contact).to receive(:self_reported_school=)
         .with('Rice University (001REQUESTED1)')
       expect(remote_contact).to receive(:save!).and_return(true)
 
       described_class.call(user: instructor)
+    end
+
+    context 'a change waiting for review' do
+      let(:value) { "Rice University (#{instructor.school.salesforce_id})" }
+      let(:remote_contact) { double('Contact') }
+
+      before do
+        instructor.update!(requested_school: instructor.school,
+                           requested_school_name: 'Rice University',
+                           school_change_requested_at: Time.current.floor(6))
+        allow(contact_remote).to receive(:find).with('a0CONTACT001').and_return(remote_contact)
+        allow(remote_contact).to receive(:self_reported_school).and_return(nil)
+        allow(remote_contact).to receive(:self_reported_school=)
+        allow(remote_contact).to receive(:save!).and_return(true)
+      end
+
+      it 'records that Salesforce has it' do
+        described_class.call(user: instructor)
+
+        expect(instructor.reload.school_change_pushed_at).to be_present
+      end
+
+      it 'leaves it unsent when the write fails' do
+        allow(remote_contact).to receive(:save!).and_return(false)
+
+        described_class.call(user: instructor)
+
+        expect(instructor.reload.school_change_pushed_at).to be_nil
+      end
+
+      it 'does not mark a newer answer as sent' do
+        stale = User.find(instructor.id)
+        instructor.update!(school_change_requested_at: 1.minute.from_now)
+
+        described_class.call(user: stale)
+
+        expect(instructor.reload.school_change_pushed_at).to be_nil
+      end
+
+      it 'blanks the field first when the same request was declined before' do
+        allow(remote_contact).to receive(:self_reported_school).and_return(value)
+        allow(remote_contact).to receive(:school_change_requested).and_return(nil)
+        expect(remote_contact).to receive(:self_reported_school=).with(nil).ordered
+        expect(remote_contact).to receive(:self_reported_school=).with(value).ordered
+
+        described_class.call(user: instructor)
+      end
+
+      it 'writes once while Salesforce is still reviewing that value' do
+        allow(remote_contact).to receive(:self_reported_school).and_return(value)
+        allow(remote_contact).to receive(:school_change_requested).and_return(value)
+        expect(remote_contact).to receive(:save!).once.and_return(true)
+
+        described_class.call(user: instructor)
+      end
     end
 
     it 'sends nothing but a blank when the field was emptied and a school is still on file' do

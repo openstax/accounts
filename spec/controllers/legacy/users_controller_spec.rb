@@ -103,7 +103,7 @@ describe Legacy::UsersController, type: :controller do
         body = JSON.parse(response.body)
         expect(body['self_reported_school']).to eq 'Rice University'
         expect(body['school_change_notice'])
-          .to include('change to Rice University', 'for you is Houston City College')
+          .to eq("Waiting for review. Until it's approved, your adoptions go to Houston City College.")
         expect(user.reload.school).to eq current
       end
 

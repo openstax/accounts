@@ -379,7 +379,7 @@
           </div>
           <span class="help-block">Picking a suggestion links this user to that school record. Typing a name that doesn't match any suggestion keeps it as plain text, with no link. For an educator with a Salesforce Contact, either one is a request: the school above changes only when the Contact's account does.</span>
           <% if @user.school_change_pending? %>
-            <p class="form-control-static">Change requested <%= @user.school_change_requested_at.to_date.to_s(:long) %>, waiting for the Contact's account to change in Salesforce.</p>
+            <p class="form-control-static">Change to <%= @user.requested_school_name %> is waiting for review in Salesforce.</p>
           <% end %>
         </div>
       </div>

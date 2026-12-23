@@ -73,11 +73,40 @@ class PushUserSchoolToSalesforce
     contact = OpenStax::Salesforce::Remote::Contact.find(user.salesforce_contact_id)
     return true if contact.nil?
 
-    contact.self_reported_school = reported_school_with_account_id(user)
-    contact.save!
+    return false unless write_reported_school(contact, user)
+
+    record_push(user)
+    true
   rescue StandardError => e
     report(user, 'contact school update failed', e)
     false
+  end
+
+  def write_reported_school(contact, user)
+    value = reported_school_with_account_id(user)
+    # Salesforce opens a review when the field changes, and a declined request
+    # leaves its value there, so asking again has to blank it first.
+    if declined_before?(contact, user, value)
+      contact.self_reported_school = nil
+      contact.save!
+    end
+
+    contact.self_reported_school = value
+    contact.save!
+  end
+
+  def declined_before?(contact, user, value)
+    user.school_change_pending? && contact.self_reported_school == value &&
+      contact.school_change_requested.blank?
+  end
+
+  # Matching on the request time keeps a job that read an older answer from
+  # marking a newer one as sent.
+  def record_push(user)
+    return if user.school_change_requested_at.blank?
+
+    User.where(id: user.id, school_change_requested_at: user.school_change_requested_at)
+        .update_all(school_change_pushed_at: Time.current)
   end
 
   # The trailing id is what makes a drift report possible: its absence marks a
