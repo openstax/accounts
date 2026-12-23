@@ -147,6 +147,7 @@ class UpdateSchoolSalesforceInfo
 
     if winner
       users_moved = User.where(school_id: school.id).update_all(school_id: winner.id)
+      User.where(requested_school_id: school.id).update_all(requested_school_id: winner.id)
       school.delete
       log("Moved #{users_moved} users from merged school #{school.salesforce_id} to #{winner.salesforce_id}")
     elsif winner_salesforce_id

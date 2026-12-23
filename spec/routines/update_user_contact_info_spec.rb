@@ -5,6 +5,55 @@ describe UpdateUserContactInfo, type: :routine do
 
   let!(:school) { FactoryBot.create :school, salesforce_id: 'SF_SCHOOL_001' }
 
+  describe 'a school change waiting for review' do
+    let(:requested) { FactoryBot.create :school, salesforce_id: 'SF_SCHOOL_002' }
+    let!(:user) do
+      FactoryBot.create :user, role: :instructor, uuid: 'test-uuid-school', school: school,
+                               self_reported_school: requested.name, requested_school: requested,
+                               school_change_requested_at: 1.day.ago
+    end
+
+    before { stub_sentry }
+
+    def sync_contact_at(salesforce_id)
+      stub_salesforce_contacts(
+        [create_sf_contact(uuid: user.uuid, faculty_verified: nil, school_id: salesforce_id)]
+      )
+      described_class.call
+      user.reload
+    end
+
+    it 'keeps waiting while the Contact stays at the old school' do
+      sync_contact_at('SF_SCHOOL_001')
+
+      expect(user).to be_school_change_pending
+      expect(user.school).to eq school
+    end
+
+    it 'is finished when the Contact moves to the requested school' do
+      sync_contact_at('SF_SCHOOL_002')
+
+      expect(user).not_to be_school_change_pending
+      expect(user.requested_school).to be_nil
+      expect(user.school).to eq requested
+    end
+
+    it 'is finished when staff move the Contact to some other school' do
+      other = FactoryBot.create :school, salesforce_id: 'SF_SCHOOL_003'
+      sync_contact_at('SF_SCHOOL_003')
+
+      expect(user).not_to be_school_change_pending
+      expect(user.school).to eq other
+    end
+
+    it 'is finished when the user was already linked to the requested school' do
+      user.update!(school: requested)
+      sync_contact_at('SF_SCHOOL_002')
+
+      expect(user).not_to be_school_change_pending
+    end
+  end
+
   # The ladder (FacultyStatusLadder, via User#advance_faculty_status!) is the
   # single source of truth for what this routine is allowed to apply: any
   # rank increase, and -- because this routine always passes source:

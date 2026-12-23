@@ -215,7 +215,12 @@ class UpdateUserContactInfo
     return true if missing_cached_school?(user, school, sf_school)
 
     user.school = school
+    user.clear_school_change_request if user.school_id_changed? || requested_school_applied?(user)
     false
+  end
+
+  def requested_school_applied?(user)
+    user.school.present? && user.requested_school_id == user.school_id
   end
 
   def missing_cached_school?(user, school, sf_school)

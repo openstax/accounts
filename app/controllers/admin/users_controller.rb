@@ -155,7 +155,7 @@ module Admin
       new_school_id = params[:user][:school_id]
 
       return true if new_name.to_s == @user.self_reported_school.to_s &&
-                     new_school_id.to_s == @user.school_id.to_s
+                     new_school_id.to_s == @user.self_reported_school_record&.id.to_s
 
       result = UpdateSelfReportedSchool.call(
         user: @user, school_name: new_name, school_id: new_school_id

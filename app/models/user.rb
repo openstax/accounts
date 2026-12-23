@@ -140,6 +140,10 @@ class User < ApplicationRecord
 
   belongs_to :school, optional: true, inverse_of: :users
 
+  # No foreign key: UpdateSchoolSalesforceInfo deletes schools nobody is linked
+  # to, and a request must not block that. Its name stays in self_reported_school.
+  belongs_to :requested_school, optional: true, class_name: 'School'
+
   belongs_to :source_application, optional: true,
              class_name: 'Doorkeeper::Application', foreign_key: :source_application_id
 
@@ -176,6 +180,27 @@ class User < ApplicationRecord
 
   def contact
     OpenStax::Salesforce::Remote::Contact.find(salesforce_contact_id)
+  end
+
+  # A Contact's school is Customer Experience's to change, and
+  # UpdateUserContactInfo copies it back here every few minutes.
+  def school_managed_in_salesforce?
+    !student? && salesforce_contact_id.present?
+  end
+
+  def school_change_pending?
+    school_change_requested_at.present?
+  end
+
+  # The School behind self_reported_school, which `school` is not while a
+  # change is waiting for review.
+  def self_reported_school_record
+    school_change_pending? ? requested_school : school
+  end
+
+  def clear_school_change_request
+    self.school_change_requested_at = nil
+    self.requested_school = nil
   end
 
   def most_accurate_school_name
