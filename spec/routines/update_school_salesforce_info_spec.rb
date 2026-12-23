@@ -1,239 +1,149 @@
 require 'rails_helper'
 
 describe UpdateSchoolSalesforceInfo, type: :routine do
-  let!(:school)                    { FactoryBot.build :school }
-  let!(:deleted_school)            { FactoryBot.create :school }
-  let!(:deleted_school_with_users) do
-    FactoryBot.create(:user, school: FactoryBot.create(:school)).school
+  let(:export_url) { %r{\Ahttps://sfapi\.test/api/v1/schools/export} }
+
+  def row_for(school, **changes)
+    described_class::SFAPI_TO_DB_COLUMNS_MAP
+      .transform_values { |column| school.public_send(column) }
+      .merge('id' => school.salesforce_id, 'is_deleted' => false, 'merged_into_id' => nil)
+      .merge(changes.stringify_keys)
   end
 
-  before do
-    allow_any_instance_of(described_class).to(
-      receive(:merge_winner_salesforce_id).and_return(nil)
+  def stub_pages(*pages)
+    responses = pages.each_with_index.map do |rows, index|
+      last = index == pages.size - 1
+      { status: 200, body: { count: rows.size, schools: rows, next_after_id: (rows.last['id'] unless last) }.to_json }
+    end
+    stub_request(:get, export_url).to_return(*responses)
+  end
+
+  let!(:school) { FactoryBot.create :school }
+
+  it 'creates new schools and updates changed ones, across pages' do
+    new_school = FactoryBot.build :school
+    stub_pages [row_for(school, name: 'New Name', assignable_integrated: true)], [row_for(new_school)]
+
+    described_class.call
+
+    expect(school.reload).to have_attributes(name: 'New Name', assignable_integrated: true)
+    created = School.find_by!(salesforce_id: new_school.salesforce_id)
+    expect(created.attributes.except('id', 'created_at', 'updated_at')).to(
+      eq new_school.attributes.except('id', 'created_at', 'updated_at')
+    )
+    expect(a_request(:get, export_url).with(query: { after_id: school.salesforce_id })).to have_been_made.once
+  end
+
+  it 'writes nothing when nothing changed' do
+    stub_pages [row_for(school)]
+
+    expect(School).not_to receive(:import)
+
+    described_class.call
+  end
+
+  it 'keeps what we have when sfapi does not know a value yet' do
+    school.update!(is_kip: true, location: 'Domestic')
+    stub_pages [row_for(school, is_kip: nil, school_location: nil)]
+
+    described_class.call
+
+    expect(school.reload).to have_attributes(is_kip: true, location: 'Domestic')
+  end
+
+  it 'creates a school whose newer fields sfapi does not know yet' do
+    new_school = FactoryBot.build :school
+    stub_pages [row_for(school), row_for(new_school, country: nil, is_kip: nil, is_child_of_kip: nil)]
+
+    described_class.call
+
+    expect(School.find_by!(salesforce_id: new_school.salesforce_id)).to have_attributes(
+      country: 'United States', is_kip: false, is_child_of_kip: false
     )
   end
 
-  context 'new School' do
-    it 'creates new School records to match the Salesforce data' do
-      stub_schools school
+  context 'a school that left Salesforce' do
+    let(:gone) { FactoryBot.create :school }
+    let!(:user) { FactoryBot.create :user, school: gone }
 
-      expect(School).to receive(:import).and_call_original
+    it 'moves its users to the school it was merged into, following later merges' do
+      middle = FactoryBot.build :school
+      stub_pages [
+        row_for(school),
+        row_for(gone, is_deleted: true, merged_into_id: middle.salesforce_id),
+        row_for(middle, is_deleted: true, merged_into_id: school.salesforce_id)
+      ]
 
       described_class.call
 
-      new_school = School.find_by(salesforce_id: school.salesforce_id)
-      expect_school_attributes_match new_school, school
+      expect(user.reload.school_id).to eq school.id
+      expect(School.exists?(gone.id)).to be false
+    end
+
+    it 'detaches its users and warns when it was deleted without a merge' do
+      stub_pages [row_for(school), row_for(gone, is_deleted: true)]
+      expect(Sentry).to receive(:capture_message).with(/no merge winner/, hash_including(level: :warning))
+
+      described_class.call
+
+      expect(user.reload.school_id).to be_nil
+      expect(School.exists?(gone.id)).to be false
+    end
+
+    it 'treats a school sfapi has never seen the same way' do
+      stub_pages [row_for(school)]
+
+      described_class.call
+
+      expect(user.reload.school_id).to be_nil
+    end
+
+    it 'does not loop on a merge cycle' do
+      other = FactoryBot.build :school
+      stub_pages [
+        row_for(school),
+        row_for(gone, is_deleted: true, merged_into_id: other.salesforce_id),
+        row_for(other, is_deleted: true, merged_into_id: gone.salesforce_id)
+      ]
+
+      described_class.call
+
+      expect(user.reload.school_id).to be_nil
     end
   end
 
-  context 'existing School' do
-    before do school.save! end
-
-    it "deletes schools that don't have users and are not present in Salesforce" do
-      stub_schools school
+  context 'when sfapi has an incomplete copy' do
+    it 'removes nothing if too many schools are missing' do
+      schools = FactoryBot.create_list(:school, 11)
+      stub_pages [row_for(school)]
+      expect(Sentry).to receive(:capture_message).with(/too many schools/, hash_including(level: :warning))
 
       described_class.call
 
-      expect { school.reload }.not_to raise_error
-      expect { deleted_school.reload }.to raise_error(ActiveRecord::RecordNotFound)
+      expect(School.where(id: schools.map(&:id)).count).to eq 11
     end
 
-    it 'updates existing Schools if the Salesforce data changed' do
-      changed_school = FactoryBot.build :school, salesforce_id: school.salesforce_id
+    it 'fails without touching anything when the list is empty' do
+      stub_pages []
 
-      stub_schools changed_school
-
-      expect(School).to receive(:import).and_call_original
-
-      described_class.call
-
-      expect_school_attributes_match school.reload, changed_school
+      expect { described_class.call }.to raise_error(/no schools/)
+      expect(School.exists?(school.id)).to be true
     end
 
-    it 'caches the Assignable integration flags' do
-      integrated_school = school.dup.tap { |s| s.assign_attributes(assignable_integrated: true) }
-      stub_schools integrated_school
-
-      described_class.call
-
-      expect(school.reload).to have_attributes(
-        assignable_integrated: true, assignable_integration_possible: false
+    it 'removes nothing when a later page fails, and marks the check-in as failed' do
+      gone = FactoryBot.create :school
+      stub_request(:get, export_url).to_return(
+        { status: 200, body: { schools: [row_for(school)], next_after_id: school.salesforce_id }.to_json },
+        { status: 503 }
       )
+      allow(Sentry).to receive(:capture_check_in).and_return('id')
 
-      possible_school = school.dup.tap do |s|
-        s.assign_attributes(assignable_integrated: false, assignable_integration_possible: true)
-      end
-      stub_schools possible_school
+      expect { described_class.call }.to raise_error(Sfapi::Unavailable)
 
-      described_class.call
-
-      expect(school.reload).to have_attributes(
-        assignable_integrated: false, assignable_integration_possible: true
-      )
-    end
-
-    it 'does not update existing Schools if the Salesforce data did not change' do
-      unchanged_school = school.dup
-
-      stub_schools unchanged_school
-
-      expect(School).not_to receive(:import)
-
-      described_class.call
-
-      expect_school_attributes_match school.reload, unchanged_school
-    end
-  end
-
-  context 'school with users that is missing from Salesforce' do
-    let!(:stale_user) { User.find_by(school_id: deleted_school_with_users.id) }
-
-    before do school.save! end
-
-    it 'repoints users to the merge winner and deletes the stale school' do
-      stub_schools school
-      allow_any_instance_of(described_class).to(
-        receive(:merge_winner_salesforce_id).with(
-          deleted_school_with_users.salesforce_id
-        ).and_return(school.salesforce_id)
-      )
-
-      described_class.call
-
-      expect(stale_user.reload.school_id).to eq school.id
-      expect { deleted_school_with_users.reload }.to raise_error(ActiveRecord::RecordNotFound)
-    end
-
-    it 'detaches users, deletes the school, and warns when no merge winner is found' do
-      stub_schools school
-
-      expect(Sentry).to receive(:capture_message).with(
-        /no merge winner/, hash_including(level: :warning)
-      )
-
-      described_class.call
-
-      expect(stale_user.reload.school_id).to be_nil
-      expect { deleted_school_with_users.reload }.to raise_error(ActiveRecord::RecordNotFound)
-    end
-
-    it 'skips reconciliation when the school turns out to still exist in Salesforce' do
-      stub_schools school
-      allow_any_instance_of(described_class).to(
-        receive(:merge_winner_salesforce_id).with(
-          deleted_school_with_users.salesforce_id
-        ).and_return(deleted_school_with_users.salesforce_id)
-      )
-      expect(Sentry).not_to receive(:capture_exception)
-
-      described_class.call
-
-      expect(stale_user.reload.school_id).to eq deleted_school_with_users.id
-      expect { deleted_school_with_users.reload }.not_to raise_error
-    end
-
-    it 'leaves the school alone when the winner is not cached locally yet' do
-      stub_schools school
-      allow_any_instance_of(described_class).to(
-        receive(:merge_winner_salesforce_id).with(
-          deleted_school_with_users.salesforce_id
-        ).and_return('0010v0NotCached')
-      )
-
-      described_class.call
-
-      expect(stale_user.reload.school_id).to eq deleted_school_with_users.id
-      expect { deleted_school_with_users.reload }.not_to raise_error
-    end
-  end
-
-  describe 'Sentry cron check-in' do
-    it 'sends :error to the check-in and still raises when a run fails' do
-      allow(OpenStax::Salesforce::Remote::School).to(
-        receive(:select).and_raise(StandardError, 'boom')
-      )
-      allow(Sentry).to receive(:capture_check_in).and_return('the-check-in-id')
-
-      expect { described_class.call }.to raise_error(StandardError, 'boom')
-
+      expect(School.exists?(gone.id)).to be true
       expect(Sentry).to have_received(:capture_check_in).with(
-        UpdateSchoolSalesforceInfo::CHECK_IN_SLUG, :error, check_in_id: 'the-check-in-id'
+        described_class::CHECK_IN_SLUG, :error, check_in_id: 'id'
       )
     end
-  end
-
-  describe '#merge_winner_salesforce_id' do
-    let(:routine)     { described_class.new }
-    let(:sfdc_client) { double('sfdc_client') }
-    let(:loser_id)    { '0010v0LoserAcct' }
-    let(:winner_id)   { '0010v0WinnerAcc' }
-
-    before do
-      allow_any_instance_of(described_class).to(
-        receive(:merge_winner_salesforce_id).and_call_original
-      )
-      allow(ActiveForce).to receive(:sfdc_client).and_return(sfdc_client)
-    end
-
-    it 'follows the MasterRecordId chain to the surviving account' do
-      allow(sfdc_client).to receive(:query_all).with(/#{loser_id}/).and_return(
-        [{ 'IsDeleted' => true, 'MasterRecordId' => winner_id }]
-      )
-      allow(sfdc_client).to receive(:query_all).with(/#{winner_id}/).and_return(
-        [{ 'IsDeleted' => false, 'MasterRecordId' => nil }]
-      )
-
-      expect(routine.send(:merge_winner_salesforce_id, loser_id)).to eq winner_id
-    end
-
-    it 'returns nil when the account is gone from Salesforce entirely' do
-      allow(sfdc_client).to receive(:query_all).and_return([])
-
-      expect(routine.send(:merge_winner_salesforce_id, loser_id)).to be_nil
-    end
-
-    it 'returns nil when the account was deleted without a merge' do
-      allow(sfdc_client).to receive(:query_all).and_return(
-        [{ 'IsDeleted' => true, 'MasterRecordId' => nil }]
-      )
-
-      expect(routine.send(:merge_winner_salesforce_id, loser_id)).to be_nil
-    end
-
-    it 'returns nil without querying for a malformed id' do
-      expect(sfdc_client).not_to receive(:query_all)
-
-      expect(routine.send(:merge_winner_salesforce_id, "bad' OR Id != '")).to be_nil
-    end
-  end
-
-  def stub_schools(schools)
-    sf_schools = [schools].flatten.map { |school|
-      attrs = school.attributes
-      attrs['id'] = attrs.delete('salesforce_id')
-      attrs['school_location'] = attrs.delete('location')
-
-      OpenStax::Salesforce::Remote::School.new attrs
-    }
-
-    # select(:id).where(id: ...) runs once for the user-less school sweep and
-    # once for the schools-with-users reconciliation
-    select_query = instance_double(ActiveForce::ActiveQuery)
-    allow(OpenStax::Salesforce::Remote::School).to(
-      receive(:select).with(:id).and_return(select_query)
-    )
-    allow(select_query).to receive(:where).with(id: kind_of(Array)).and_return(sf_schools)
-
-    order_query = instance_double(ActiveForce::ActiveQuery)
-    expect(OpenStax::Salesforce::Remote::School).to(
-      receive(:order).with(:Id).and_return(order_query)
-    )
-    expect(order_query).to receive(:limit).with(described_class::BATCH_SIZE).and_return(sf_schools)
-  end
-
-  def expect_school_attributes_match(school_a, school_b)
-    expect(school_a.attributes.except('id', 'created_at', 'updated_at')).to(
-      eq school_b.attributes.except('id', 'created_at', 'updated_at')
-    )
   end
 end
