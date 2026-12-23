@@ -339,6 +339,8 @@ ActiveRecord::Schema.define(version: 2026_12_17_120000) do
     t.datetime "updated_at", null: false
     t.string "country", default: "United States", null: false
     t.boolean "has_assignable_contacts"
+    t.boolean "assignable_integrated", default: false, null: false
+    t.boolean "assignable_integration_possible", default: false, null: false
     t.index ["name", "city", "state"], name: "index_schools_on_name_and_city_and_state", opclass: :gist_trgm_ops, using: :gist
     t.index ["salesforce_id"], name: "index_schools_on_salesforce_id", unique: true
     t.index ["sheerid_school_name"], name: "index_schools_on_sheerid_school_name"
@@ -468,12 +470,14 @@ ActiveRecord::Schema.define(version: 2026_12_17_120000) do
     t.datetime "salesforce_contact_last_seen_pushed_at"
     t.datetime "profile_nudge_redirected_at"
     t.datetime "profile_completed_at"
+    t.datetime "salesforce_student_signup_pushed_at"
     t.datetime "email_verified_captured_at"
     t.index "lower((first_name)::text)", name: "index_users_on_first_name"
     t.index "lower((last_name)::text)", name: "index_users_on_last_name"
     t.index "lower((username)::text)", name: "index_users_on_username_case_insensitive"
     t.index ["created_at"], name: "index_users_stalled_educator_signups", where: "((salesforce_lead_id IS NULL) AND (salesforce_contact_id IS NULL) AND (role <> 1) AND ((state)::text = 'activated'::text))"
     t.index ["faculty_status"], name: "index_users_on_faculty_status"
+    t.index ["id"], name: "index_users_linked_students_missing_signup_push", where: "((role = 1) AND (salesforce_student_id IS NOT NULL) AND (salesforce_student_signup_pushed_at IS NULL))"
     t.index ["id"], name: "index_users_unlinked_students_with_school", where: "((role = 1) AND (school_id IS NOT NULL) AND (salesforce_student_pushed_at IS NULL))"
     t.index ["login_token"], name: "index_users_on_login_token", unique: true
     t.index ["role"], name: "index_users_on_role"

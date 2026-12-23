@@ -130,6 +130,7 @@ module Newflow
         pin = email.confirmation_pin
         # The signup email was "just sent"; age it past the resend throttle.
         email.update_column(:confirmation_sent_at, 2.minutes.ago)
+        visit(educator_email_verification_form_path)
 
         click_on(I18n.t(:"login_signup_form.resend_signup_email"))
         expect(page).to have_content(
@@ -138,6 +139,8 @@ module Newflow
           )
         )
         expect(page).to have_current_path(educator_email_verification_form_path)
+        expect(page).to have_css('.signup-alternatives__result .newflow-message--success', count: 1)
+        expect(page).to have_css('.newflow-message', count: 1)
 
         perform_enqueued_jobs
         open_email(email_value)
@@ -148,6 +151,23 @@ module Newflow
 
         expect_sheerid_iframe
         expect(email.reload.verified).to be(true)
+      end
+    end
+
+    context 'when the PIN email was just sent' do
+      it 'counts down before allowing a resend', js: true do
+        visit(newflow_signup_path)
+        click_on(I18n.t(:"login_signup_form.educator"))
+        fill_in 'signup_first_name', with: first_name
+        fill_in 'signup_last_name', with: last_name
+        fill_in 'signup_email', with: email_value
+        fill_in 'signup_password', with: password
+        submit_signup_form
+        expect(page).to have_css('button:disabled', text: /\ASend it again in \d+s\z/)
+
+        EmailAddress.find_by!(value: email_value).update_column(:confirmation_sent_at, 57.seconds.ago)
+        visit(educator_email_verification_form_path)
+        expect(page).to have_button(I18n.t(:"login_signup_form.resend_signup_email"), exact: true, wait: 10)
       end
     end
 
