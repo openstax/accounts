@@ -13,7 +13,7 @@
   </a>
 
   <% if application.available_roles.any? %>
-    <% off_list = roles.reject { |role| application.available_role(role) } %>
+    <% off_list = roles.reject { |role| application.available_role?(role) } %>
     <fieldset class="application-user-roles">
       <legend class="sr-only">Roles for <%= application.name %></legend>
       <%# Keeps the roles key when every box is cleared. %>
@@ -21,7 +21,7 @@
       <% application.available_roles.each do |role| %>
         <label class="checkbox-inline">
           <%= check_box_tag "#{field}[roles][]", role,
-                            roles.any? { |held| held.casecmp?(role) }, id: nil %>
+                            roles.include?(role), id: nil %>
           <%= role %>
         </label>
       <% end %>

@@ -30,9 +30,8 @@ Rails.application.config.to_prepare do
       self.available_roles = text.to_s.lines.map(&:strip).reject(&:blank?).uniq(&:downcase)
     end
 
-    # The list's spelling of role, or nil when the list has no such role.
-    def available_role(role)
-      available_roles.find { |available| available.casecmp?(role.to_s.strip) }
+    def available_role?(role)
+      available_roles.include?(role)
     end
 
     def is_redirect_url?(url)

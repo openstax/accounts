@@ -226,11 +226,28 @@ describe Admin::UsersController, type: :controller do
         }
       end
 
-      it 'saves the ticked roles as the list spells them' do
-        submit_roles ['', 'content managers', 'admin']
+      it 'saves the ticked roles' do
+        submit_roles ['', 'Content Managers', 'admin']
 
         expect(user.application_users.find_by(application: application).roles)
           .to eq ['Content Managers', 'admin']
+      end
+
+      it 'refuses a role that differs from the list only in case' do
+        submit_roles ['Admin']
+
+        expect(CGI.unescapeHTML(response.body)).to include 'has no role named Admin'
+        expect(user.application_users.find_by(application: application)).to be_nil
+      end
+
+      it 'keeps a held role whose case differs from the list as it is, and flags it' do
+        application_user = FactoryBot.create :application_user,
+                                             application: application, user: user, roles: ['Admin']
+        get :edit, params: { id: user.id }
+        expect(CGI.unescapeHTML(response.body)).to include "Admin (not in this app's role list)"
+
+        submit_roles ['Admin']
+        expect(application_user.reload.roles).to eq ['Admin']
       end
 
       it 'clears the roles when every box is unticked' do

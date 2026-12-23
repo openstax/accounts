@@ -244,22 +244,20 @@ module Admin
       roles && [existing || @user.application_users.new(application: application), roles]
     end
 
-    # Roles spelled as the app's list spells them, or nil (with an alert) when one isn't on it.
+    # The roles, or nil (with an alert) when one isn't on the app's list. Matching is exact
+    # because Assignments and StaxPass compare roles case-sensitively: Admin is not admin.
     # A role the user already holds stays allowed after it leaves the list.
     def allowed_roles(application, roles, held_roles)
-      return roles.uniq(&:downcase) if application.available_roles.empty?
+      return roles.uniq if application.available_roles.empty?
 
-      held = held_roles.map(&:downcase)
-      unknown = roles.reject do |role|
-        application.available_role(role) || held.include?(role.downcase)
-      end
+      unknown = roles.reject { |role| application.available_role?(role) || held_roles.include?(role) }
       if unknown.any?
         flash[:alert] = "#{application.name} has no role named #{unknown.join(', ')}. " \
                         "Add it to the app's role list first."
         return
       end
 
-      roles.map { |role| application.available_role(role) || role }.uniq(&:downcase)
+      roles.uniq
     end
   end
 end
