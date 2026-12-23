@@ -74,10 +74,22 @@ class PushUserSchoolToSalesforce
     return true if contact.nil?
 
     contact.self_reported_school = reported_school_with_account_id(user)
-    contact.save!
+    return false unless contact.save!
+
+    record_push(user)
+    true
   rescue StandardError => e
     report(user, 'contact school update failed', e)
     false
+  end
+
+  # Matching on the request time keeps a job that read an older answer from
+  # marking a newer one as sent.
+  def record_push(user)
+    return if user.school_change_requested_at.blank?
+
+    User.where(id: user.id, school_change_requested_at: user.school_change_requested_at)
+        .update_all(school_change_pushed_at: Time.current)
   end
 
   # The trailing id is what makes a drift report possible: its absence marks a

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema.define(version: 2026_12_22_000000) do
+ActiveRecord::Schema.define(version: 2026_12_23_000000) do
 
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
@@ -473,6 +473,7 @@ ActiveRecord::Schema.define(version: 2026_12_22_000000) do
     t.datetime "salesforce_student_signup_pushed_at"
     t.datetime "school_change_requested_at"
     t.bigint "requested_school_id"
+    t.datetime "school_change_pushed_at"
     t.index "lower((first_name)::text)", name: "index_users_on_first_name"
     t.index "lower((last_name)::text)", name: "index_users_on_last_name"
     t.index "lower((username)::text)", name: "index_users_on_username_case_insensitive"

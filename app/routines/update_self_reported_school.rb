@@ -54,8 +54,19 @@ class UpdateSelfReportedSchool
       return user.clear_school_change_request
     end
 
-    user.requested_school = (reported_school unless reported_school&.placeholder?)
-    user.school_change_requested_at = Time.current
+    requested = (reported_school unless reported_school&.placeholder?)
+    return if repeated_request?(user, requested, name)
+
+    user.requested_school = requested
+    # Truncated to the column's precision: the push matches on this value.
+    user.school_change_requested_at = Time.current.floor(6)
+    user.school_change_pushed_at = nil
+  end
+
+  # No push follows an unchanged answer, so restamping it would leave it unsent.
+  def repeated_request?(user, requested, name)
+    user.school_change_pending? && user.requested_school == requested &&
+      user.self_reported_school == name&.strip
   end
 
   # A fuzzy match links a School but never overwrites what the user typed --

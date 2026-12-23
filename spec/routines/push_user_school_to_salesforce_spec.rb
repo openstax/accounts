@@ -153,6 +153,41 @@ describe PushUserSchoolToSalesforce, type: :routine do
       described_class.call(user: instructor)
     end
 
+    describe 'recording that Salesforce has a request' do
+      let(:remote_contact) { double('Contact') }
+
+      before do
+        instructor.update!(requested_school: instructor.school,
+                           school_change_requested_at: Time.current.floor(6))
+        allow(contact_remote).to receive(:find).with('a0CONTACT001').and_return(remote_contact)
+        allow(remote_contact).to receive(:self_reported_school=)
+        allow(remote_contact).to receive(:save!).and_return(true)
+      end
+
+      it 'stamps the request once written' do
+        described_class.call(user: instructor)
+
+        expect(instructor.reload.school_change_pushed_at).to be_present
+      end
+
+      it 'leaves it unsent when the write fails' do
+        allow(remote_contact).to receive(:save!).and_return(false)
+
+        described_class.call(user: instructor)
+
+        expect(instructor.reload.school_change_pushed_at).to be_nil
+      end
+
+      it 'does not mark a newer answer as sent' do
+        stale = User.find(instructor.id)
+        instructor.update!(school_change_requested_at: 1.minute.from_now)
+
+        described_class.call(user: stale)
+
+        expect(instructor.reload.school_change_pushed_at).to be_nil
+      end
+    end
+
     it 'sends nothing but a blank when the field was emptied and a school is still on file' do
       instructor.update!(self_reported_school: nil)
       remote_contact = double('Contact')

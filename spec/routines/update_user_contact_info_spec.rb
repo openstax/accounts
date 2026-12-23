@@ -6,50 +6,94 @@ describe UpdateUserContactInfo, type: :routine do
   let!(:school) { FactoryBot.create :school, salesforce_id: 'SF_SCHOOL_001' }
 
   describe 'a school change waiting for review' do
-    let(:requested) { FactoryBot.create :school, salesforce_id: 'SF_SCHOOL_002' }
+    let(:requested) { FactoryBot.create :school, salesforce_id: 'SF_SCHOOL_002', name: 'Rice University' }
     let!(:user) do
       FactoryBot.create :user, role: :instructor, uuid: 'test-uuid-school', school: school,
                                self_reported_school: requested.name, requested_school: requested,
-                               school_change_requested_at: 1.day.ago
+                               school_change_requested_at: 1.hour.ago,
+                               school_change_pushed_at: 30.minutes.ago
     end
 
     before { stub_sentry }
 
-    def sync_contact_at(salesforce_id)
+    def sync_contact(flag, school_id: 'SF_SCHOOL_001', school_name: 'Houston City College')
       stub_salesforce_contacts(
-        [create_sf_contact(uuid: user.uuid, faculty_verified: nil, school_id: salesforce_id)]
+        [create_sf_contact(uuid: user.uuid, faculty_verified: nil, school_id: school_id,
+                           school_name: school_name, school_change_requested: flag)]
       )
       described_class.call
       user.reload
     end
 
-    it 'keeps waiting while the Contact stays at the old school' do
-      sync_contact_at('SF_SCHOOL_001')
+    it 'keeps waiting while Salesforce holds the request' do
+      sync_contact('Rice University (001A000000AbCdEFGH)')
 
       expect(user).to be_school_change_pending
       expect(user.school).to eq school
+      expect(user.self_reported_school).to eq 'Rice University'
     end
 
-    it 'is finished when the Contact moves to the requested school' do
-      sync_contact_at('SF_SCHOOL_002')
+    it 'puts the profile back on the school on file when the change is declined' do
+      sync_contact(nil)
 
       expect(user).not_to be_school_change_pending
       expect(user.requested_school).to be_nil
+      expect(user.school_change_pushed_at).to be_nil
+      expect(user.self_reported_school).to eq 'Houston City College'
+    end
+
+    it 'keeps what the user typed when the Contact is on the placeholder school' do
+      sync_contact(nil, school_name: School::PLACEHOLDER_NAME)
+
+      expect(user).not_to be_school_change_pending
+      expect(user.self_reported_school).to eq 'Rice University'
+    end
+
+    it 'waits for a request the push has not delivered' do
+      user.update!(school_change_pushed_at: nil)
+      sync_contact(nil)
+
+      expect(user).to be_school_change_pending
+      expect(user.self_reported_school).to eq 'Rice University'
+    end
+
+    it 'ignores a Contact read before the push landed' do
+      user.update!(school_change_pushed_at: 1.minute.from_now)
+      sync_contact(nil)
+
+      expect(user).to be_school_change_pending
+    end
+
+    it 'is finished when the Contact moves to the requested school' do
+      sync_contact(nil, school_id: 'SF_SCHOOL_002', school_name: 'Rice University')
+
+      expect(user).not_to be_school_change_pending
       expect(user.school).to eq requested
+      expect(user.self_reported_school).to eq 'Rice University'
     end
 
     it 'is finished when staff move the Contact to some other school' do
       other = FactoryBot.create :school, salesforce_id: 'SF_SCHOOL_003'
-      sync_contact_at('SF_SCHOOL_003')
+      sync_contact('Rice University', school_id: 'SF_SCHOOL_003', school_name: other.name)
 
       expect(user).not_to be_school_change_pending
       expect(user.school).to eq other
+      expect(user.self_reported_school).to eq other.name
     end
 
     it 'is finished when the user was already linked to the requested school' do
       user.update!(school: requested)
-      sync_contact_at('SF_SCHOOL_002')
+      sync_contact('Rice University', school_id: 'SF_SCHOOL_002', school_name: 'Rice University')
 
+      expect(user).not_to be_school_change_pending
+    end
+
+    it 'leaves the answer of someone who never asked' do
+      user.update!(self_reported_school: 'My own words', requested_school: nil,
+                   school_change_requested_at: nil, school_change_pushed_at: nil)
+      sync_contact(nil)
+
+      expect(user.self_reported_school).to eq 'My own words'
       expect(user).not_to be_school_change_pending
     end
   end

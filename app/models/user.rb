@@ -192,6 +192,18 @@ class User < ApplicationRecord
     school_change_requested_at.present?
   end
 
+  def requested_school_name
+    return unless school_change_pending?
+
+    requested_school&.name || self_reported_school
+  end
+
+  # A blank School_Change_Requested__c only means "closed" on a Contact read
+  # after the push wrote this request to it.
+  def school_change_sent?(before:)
+    school_change_pushed_at.present? && school_change_pushed_at < before
+  end
+
   # The School behind self_reported_school, which `school` is not while a
   # change is waiting for review.
   def self_reported_school_record
@@ -201,6 +213,7 @@ class User < ApplicationRecord
   def clear_school_change_request
     self.school_change_requested_at = nil
     self.requested_school = nil
+    self.school_change_pushed_at = nil
   end
 
   def most_accurate_school_name

@@ -129,7 +129,16 @@ describe UpdateSelfReportedSchool, type: :routine do
       report('Rice', school.id)
       expect(PushUserSchoolToSalesforce).not_to receive(:perform_later)
 
+      expect { report('Rice', school.id) }.not_to change(educator, :school_change_requested_at)
+    end
+
+    it 'marks each new answer as not yet sent' do
       report('Rice', school.id)
+      educator.update!(school_change_pushed_at: Time.current)
+
+      report('Hogwarts Academy')
+
+      expect(educator.school_change_pushed_at).to be_nil
     end
 
     # The sync puts the old School back under an unchanged self-reported name.
