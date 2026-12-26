@@ -43,6 +43,43 @@ module Newflow
         )
       end
     end
+    describe 'GET #verify_email_by_code' do
+      before { allow(OXPosthog).to receive(:log) }
+
+      %w[student instructor].each do |role|
+        context "for a #{role}" do
+          let(:event) { role == 'student' ? 'student_verified_email' : 'educator_verified_email' }
+          let(:user) do
+            FactoryBot.create(:user_with_emails, state: User::UNVERIFIED, role: role, emails_count: 1,
+                                                 faculty_status: role == 'student' ? User::NO_FACULTY_INFO : User::INCOMPLETE_SIGNUP)
+          end
+          let(:email) { user.email_addresses.first }
+
+          before { email.update_columns(verified: false) }
+
+          it 'captures the verification once per account' do
+            get(:verify_email_by_code, params: { code: email.confirmation_code })
+            email.update_columns(verified: false)
+            get(:verify_email_by_code, params: { code: email.confirmation_code })
+
+            expect(OXPosthog).to have_received(:log).with(user, event, hash_including(role: user.role)).once
+            expect(user.reload.email_verified_captured_at).to be_present
+          end
+
+          it 'captures nothing for an account already counted, and still logs and redirects' do
+            user.update_column(:email_verified_captured_at, 1.day.ago)
+
+            expect {
+              get(:verify_email_by_code, params: { code: email.confirmation_code })
+            }.to change { SecurityLog.where(user: user).count }.by_at_least(1)
+
+            expect(response).to be_redirect
+            expect(OXPosthog).not_to have_received(:log).with(user, event, anything)
+          end
+        end
+      end
+    end
+
     describe 'POST #switch_role' do
       before { allow(UpdateExistingSalesforceLead).to receive(:perform_later) }
 

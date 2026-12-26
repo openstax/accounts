@@ -204,7 +204,7 @@ gem 'rack-cors'
 gem 'blazer', '< 3.0'
 
 # Product analysis, A/B testing
-gem 'posthog-ruby', '~> 3.5'
+gem 'posthog-ruby', '~> 3.34.4'
 
 group :development, :production do
   # Get env variables from .env file

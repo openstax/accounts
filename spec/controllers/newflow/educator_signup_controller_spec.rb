@@ -329,6 +329,26 @@ module Newflow
         allow(OXPosthog).to receive(:log)
       end
 
+      it 'captures the verification once per account' do
+        pin = user.email_addresses.first.confirmation_pin
+        post(:educator_verify_email_by_pin, params: { confirm: { pin: pin } })
+        user.email_addresses.update_all(verified: false)
+        post(:educator_verify_email_by_pin, params: { confirm: { pin: pin } })
+
+        expect(OXPosthog).to have_received(:log).with(
+          user, 'educator_verified_email', { role: user.role }
+        ).once
+      end
+
+      it 'captures nothing for an account already counted' do
+        user.update_column(:email_verified_captured_at, 1.day.ago)
+
+        post(:educator_verify_email_by_pin, params: { confirm: { pin: user.email_addresses.first.confirmation_pin } })
+
+        expect(response).to redirect_to(educator_sheerid_form_path)
+        expect(OXPosthog).not_to have_received(:log).with(user, 'educator_verified_email', anything)
+      end
+
       it 'tags a wrong PIN with an allowlisted reason and nothing else' do
         post(:educator_verify_email_by_pin, params: { confirm: { pin: '000000x' } })
 

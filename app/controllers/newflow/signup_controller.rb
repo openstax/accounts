@@ -53,11 +53,11 @@ module Newflow
 
           if user.student?
             security_log(:student_verified_email, {user: user, message: "Student verified email."})
-            log_posthog(user, 'student_verified_email', { role: user.role })
+            log_posthog(user, 'student_verified_email', { role: user.role }) if user.claim_email_verified_capture!
             redirect_to signup_done_path
           else
             security_log(:educator_verified_email, {user: user, message: "Educator verified email."})
-            log_posthog(user, 'educator_verified_email', { role: user.role })
+            log_posthog(user, 'educator_verified_email', { role: user.role }) if user.claim_email_verified_capture!
             redirect_to(educator_sheerid_form_path)
           end
         },
