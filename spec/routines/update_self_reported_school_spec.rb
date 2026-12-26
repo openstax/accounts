@@ -132,6 +132,23 @@ describe UpdateSelfReportedSchool, type: :routine do
       expect { report('Rice', school.id) }.not_to change(educator, :school_change_requested_at)
     end
 
+    it 'pushes a request for the unmatched answer already on file' do
+      educator.update!(school: nil, self_reported_school: 'Hogwarts Academy')
+      expect(PushUserSchoolToSalesforce).to receive(:perform_later).with(user: educator)
+
+      report('Hogwarts Academy')
+
+      expect(educator).to be_school_change_pending
+    end
+
+    it 'does not push that request a second time' do
+      educator.update!(school: nil, self_reported_school: 'Hogwarts Academy')
+      report('Hogwarts Academy')
+      expect(PushUserSchoolToSalesforce).not_to receive(:perform_later)
+
+      report('Hogwarts Academy')
+    end
+
     it 'marks each new answer as not yet sent' do
       report('Rice', school.id)
       educator.update!(school_change_pushed_at: Time.current)

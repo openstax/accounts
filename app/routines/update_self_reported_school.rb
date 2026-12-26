@@ -38,12 +38,18 @@ class UpdateSelfReportedSchool
 
     # transfer_errors_from throws :fatal_errors_encountered (caught by Lev::Routine#call)
     # as soon as it sees an error, so exec never reaches here with a failed save.
-    PushUserSchoolToSalesforce.perform_later(user: user) if answer_from(user) != previous_answer
+    PushUserSchoolToSalesforce.perform_later(user: user) if push_needed?(user, previous_answer)
 
     outputs.user = user
   end
 
   private
+
+  # A new request is sent even when the answer is the one already on file.
+  def push_needed?(user, previous_answer)
+    answer_from(user) != previous_answer ||
+      (user.saved_change_to_school_change_requested_at? && user.school_change_pending?)
+  end
 
   def answer_from(user)
     [user.self_reported_school, user.self_reported_school_record&.id]
