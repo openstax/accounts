@@ -107,6 +107,31 @@ describe EmailAddress, type: :model do
     end
   end
 
+  describe 'an address saved before a rule existed' do
+    let(:email) { FactoryBot.create(:email_address, value: 'john@gmail.com') }
+
+    before do
+      email.update_column(:value, "john@gmail.com\u200F")
+    end
+
+    # The domain is not whitelisted, so the strategy double would raise if the
+    # MX check ran.
+    it 'still saves when another field changes' do
+      email.reload.verified = true
+
+      expect(email.save).to be(true)
+    end
+
+    it 'is checked again when the address itself changes' do
+      email.reload.value = "jo\u200Bhn@gmail.com"
+
+      expect(email.save).to be(false)
+      expect(email.errors[:value]).to include(
+        'An email address should not contain invisible or control characters'
+      )
+    end
+  end
+
   describe '.claimed?' do
     let(:value) { 'dominic@gmail.com' }
 

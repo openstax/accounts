@@ -4,7 +4,7 @@ namespace :accounts do
   # rake accounts:repair_profile_complete_faculty_status
   # DRY_RUN=true rake accounts:repair_profile_complete_faculty_status
   task repair_profile_complete_faculty_status: :environment do
-    dry_run = ENV['DRY_RUN'] == 'true'
+    dry_run = EnvUtilities.flag('DRY_RUN')
     counts = Hash.new(0)
 
     User.where.not(profile_completed_at: nil)

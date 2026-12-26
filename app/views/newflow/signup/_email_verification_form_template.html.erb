@@ -68,7 +68,10 @@
                       description: I18n.t(:"login_signup_form.resend_signup_email_description"),
                       path: resend_path,
                       method: :post,
-                      ga_label: 'resend-signup-email'
+                      ga_label: 'resend-signup-email',
+                      cooldown_seconds: resend_wait_seconds,
+                      cooldown_label: I18n.t(:"login_signup_form.resend_signup_email_countdown"),
+                      show_flash: flash[:message_placement] == 'resend'
                     },
                     {
                       label: I18n.t(:"login_signup_form.use_a_different_email"),

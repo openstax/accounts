@@ -4,7 +4,7 @@ namespace :accounts do
   # rake accounts:repush_incomplete_signup_leads
   # DRY_RUN=true rake accounts:repush_incomplete_signup_leads
   task repush_incomplete_signup_leads: :environment do
-    dry_run = ENV['DRY_RUN'] == 'true'
+    dry_run = EnvUtilities.flag('DRY_RUN')
     batch_size = 2000
     incomplete_rank = FacultyStatusLadder::RANK.fetch(User::INCOMPLETE_SIGNUP)
     counts = { pushed: 0, skipped: 0, failed: 0 }

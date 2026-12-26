@@ -12,11 +12,13 @@ class EmailAddress < ContactInfo
     'bruinmail.slcc.edu',
   ]
 
+  # Only a new or edited address is checked: rows accepted under older rules
+  # must still save when only `verified` or a confirmation field changes.
   email_validation_formats.each do |format|
-    validates :value, format: format
+    validates :value, format: format, if: :will_save_change_to_value?
   end
 
-  validate :mx_domain_validation
+  validate :mx_domain_validation, if: :will_save_change_to_value?
 
   # Mirrors ContactInfo's uniqueness validation (case-insensitive, and it
   # ignores `verified`) so signup gates on the same rule the write will hit.

@@ -121,7 +121,7 @@ class UpdateUserContactInfo
   end
 
   def schools_by_salesforce_id_for(contacts_by_uuid)
-    School.select(:id, :salesforce_id).where(
+    School.where(
       salesforce_id: contacts_by_uuid.values.compact.map(&:school_id)
     ).index_by(&:salesforce_id)
   end
