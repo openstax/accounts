@@ -7,10 +7,10 @@
 # the mailer leaves the PIN out and the email's confirmation link is the way in.
 module Newflow
   class ResendSignupEmail
-    # No transaction on purpose: the claim below must be an autocommit UPDATE.
-    # In repeatable read a row lock would make the losing request raise a
-    # serialization failure instead of waiting, while an UPDATE re-checks its
-    # WHERE once the winner commits.
+    # No routine-wide transaction: the claim commits on its own, before the email
+    # is queued. Under repeatable read the loser of a race raises a serialization
+    # failure when the winner commits, so claim_send runs in a short transaction
+    # that the retry gem re-runs on a fresh snapshot.
     lev_routine transaction: :no_transaction
 
     MIN_INTERVAL = 1.minute
@@ -23,6 +23,14 @@ module Newflow
                         event_type: REQUESTED_SEND_EVENTS.map { |type| SecurityLog.event_types[type] })
                  .where('created_at > ?', 1.hour.ago)
                  .count >= HOURLY_LIMIT
+    end
+
+    # For the PIN screen's countdown. claim_send is what enforces the interval.
+    # Addresses that were never sent a PIN email have no stamp.
+    def self.seconds_until_allowed(email_address)
+      return 0 if email_address.confirmation_sent_at.nil?
+
+      (email_address.confirmation_sent_at + MIN_INTERVAL - Time.current).ceil.clamp(0, MIN_INTERVAL.to_i)
     end
 
     protected
@@ -38,15 +46,16 @@ module Newflow
 
     private
 
-    # The mailer stamps confirmation_sent_at too, but only once a worker delivers
-    # it. Claiming the stamp now is what keeps overlapping requests from each
-    # queueing an email.
+    # SendSignupConfirmationEmail stamps confirmation_sent_at too, but only this
+    # conditional claim keeps overlapping requests from each queueing an email.
     def claim_send(email_address)
-      EmailAddress.where(id: email_address.id, verified: false)
-                  .where('confirmation_sent_at IS NULL OR confirmation_sent_at <= ?',
-                         MIN_INTERVAL.ago)
-                  .update_all(confirmation_sent_at: Time.current)
-                  .positive?
+      EmailAddress.transaction do
+        EmailAddress.where(id: email_address.id, verified: false)
+                    .where('confirmation_sent_at IS NULL OR confirmation_sent_at <= ?',
+                           MIN_INTERVAL.ago)
+                    .update_all(confirmation_sent_at: Time.current)
+                    .positive?
+      end
     end
   end
 end

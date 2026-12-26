@@ -83,6 +83,26 @@ module Newflow
       expect(email.reload.confirmation_sent_at).to be_nil
     end
 
+    describe '.seconds_until_allowed' do
+      def seconds_after(sent_at)
+        email.update_column(:confirmation_sent_at, sent_at)
+        described_class.seconds_until_allowed(email)
+      end
+
+      it 'counts down from the last send and stops at zero' do
+        Timecop.freeze(Time.current.change(usec: 0)) do
+          expect(seconds_after(Time.current)).to eq 60
+          expect(seconds_after(18.seconds.ago)).to eq 42
+          expect(seconds_after(60.seconds.ago)).to eq 0
+          expect(seconds_after(1.day.ago)).to eq 0
+        end
+      end
+
+      it 'is zero for an address that was never sent a PIN email' do
+        expect(seconds_after(nil)).to eq 0
+      end
+    end
+
     describe 'hourly cap' do
       def log_resends(count, at:)
         count.times do

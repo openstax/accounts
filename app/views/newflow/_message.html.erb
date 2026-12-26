@@ -1,0 +1,6 @@
+<%# type: :error or :success. The icon keeps color from being the only signal. %>
+<% error = type == :error %>
+<div class="newflow-message newflow-message--<%= type %>" role="<%= error ? 'alert' : 'status' %>" tabindex="-1">
+  <i class="fa <%= error ? 'fa-exclamation-circle' : 'fa-check-circle' %>" aria-hidden="true"></i>
+  <div class="newflow-message__text"><%= text %></div>
+</div>

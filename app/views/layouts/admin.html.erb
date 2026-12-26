@@ -31,7 +31,7 @@
             <span class="icon-bar"></span>
             <span class="icon-bar"></span>
           </button>
-          <a class="navbar-brand" href="/admin/console">Accounts Admin Console</a>
+          <%= link_to 'Accounts Admin Console', main_app.admin_console_path, class: 'navbar-brand' %>
         </div>
 
         <!-- Collect the nav links, forms, and other content for toggling -->
@@ -41,28 +41,28 @@
             <li class="dropdown">
               <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">Users<span class="caret"></span></a>
               <ul class="dropdown-menu">
-                <li><%= link_to 'Search', main_app.routes.url_helpers.admin_users_path %></li>
-                <li><%= link_to 'Actions', main_app.routes.url_helpers.actions_admin_users_path %></li>
-                <li><%= link_to 'Pre-Auth States', main_app.routes.url_helpers.admin_pre_auth_states_path %></li>
-                <li><%= link_to 'Reports', main_app.routes.url_helpers.admin_reports_path %></li>
+                <li><%= link_to 'Search', main_app.admin_users_path %></li>
+                <li><%= link_to 'Actions', main_app.actions_admin_users_path %></li>
+                <li><%= link_to 'Pre-Auth States', main_app.admin_pre_auth_states_path %></li>
+                <li><%= link_to 'Reports', main_app.admin_reports_path %></li>
               </ul>
             </li>
 
 
-            <li><%= link_to 'Security Log', main_app.routes.url_helpers.admin_security_log_path %></li>
+            <li><%= link_to 'Security Log', main_app.admin_security_log_path %></li>
 
             <li class="dropdown">
               <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">Banners<span class="caret"></span></a>
               <ul class="dropdown-menu">
-                <li><%= link_to 'See active', main_app.routes.url_helpers.admin_banners_path %></li>
-                <li><%= link_to 'Create new', main_app.routes.url_helpers.new_admin_banner_path %></li>
+                <li><%= link_to 'See active', main_app.admin_banners_path %></li>
+                <li><%= link_to 'Create new', main_app.new_admin_banner_path %></li>
               </ul>
             </li>
 
-            <li><%= link_to 'Terms', main_app.routes.url_helpers.fine_print_path %></li>
-            <li><a href="/admin/settings">Settings</a></li>
-            <li><%= link_to "OAuth Admin", main_app.routes.url_helpers.oauth_applications_path, target: '_blank' %></li>
-            <li><a href="/admin/blazer" target="_blank">Blazer</a></li>
+            <li><%= link_to 'Terms', main_app.fine_print_path %></li>
+            <li><%= link_to 'Settings', main_app.admin_rails_settings_ui_path %></li>
+            <li><%= link_to "OAuth Admin", main_app.oauth_applications_path, target: '_blank' %></li>
+            <li><%= link_to 'Blazer', main_app.admin_blazer_admin_path, target: '_blank' %></li>
 
 <% if false %>
             <li class="dropdown">
@@ -78,11 +78,11 @@
           </ul>
 
           <ul class="nav navbar-nav navbar-right">
-            <li><a href="/">Exit</a></li>
+            <li><%= link_to 'Exit', main_app.root_path %></li>
             <li class="dropdown">
               <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false"><%= current_user.username %> <span class="caret"></span></a>
               <ul class="dropdown-menu">
-                <li><%= link_to 'Sign out!', main_app.routes.url_helpers.signout_path %></li>
+                <li><%= link_to 'Sign out!', main_app.signout_path %></li>
               </ul>
             </li>
           </ul>
