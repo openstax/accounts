@@ -48,5 +48,22 @@ module Newflow
         end
       end
     end
+
+    describe '#sheerid_prefill_email' do
+      let(:user) { FactoryBot.create(:user) }
+
+      it 'returns the verified address even when an unverified one came first' do
+        FactoryBot.create(:email_address, user: user, value: 'first@example.com', verified: false)
+        FactoryBot.create(:email_address, user: user, value: 'verified@example.com', verified: true)
+
+        expect(helper.sheerid_prefill_email(user)).to eq 'verified@example.com'
+      end
+
+      it 'returns nil when no address is verified' do
+        FactoryBot.create(:email_address, user: user, value: 'first@example.com', verified: false)
+
+        expect(helper.sheerid_prefill_email(user)).to be_nil
+      end
+    end
   end
 end
