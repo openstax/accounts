@@ -140,6 +140,11 @@ class User < ApplicationRecord
 
   belongs_to :school, optional: true, inverse_of: :users
 
+  # No foreign key: UpdateSchoolSalesforceInfo deletes schools Salesforce no
+  # longer has, and a request must not block that. It repoints the request to the
+  # merge winner, or clears it when there is none. The name stays in self_reported_school.
+  belongs_to :requested_school, optional: true, class_name: 'School'
+
   belongs_to :source_application, optional: true,
              class_name: 'Doorkeeper::Application', foreign_key: :source_application_id
 
@@ -176,6 +181,40 @@ class User < ApplicationRecord
 
   def contact
     OpenStax::Salesforce::Remote::Contact.find(salesforce_contact_id)
+  end
+
+  # A Contact's school is Customer Experience's to change, and
+  # UpdateUserContactInfo copies it back here every few minutes.
+  def school_managed_in_salesforce?
+    !student? && salesforce_contact_id.present?
+  end
+
+  def school_change_pending?
+    school_change_requested_at.present?
+  end
+
+  def requested_school_name
+    return unless school_change_pending?
+
+    requested_school&.name || self_reported_school
+  end
+
+  # A blank School_Change_Requested__c only means "closed" on a Contact read
+  # after the push wrote this request to it.
+  def school_change_sent?(before:)
+    school_change_pushed_at.present? && school_change_pushed_at < before
+  end
+
+  # The School behind self_reported_school, which `school` is not while a
+  # change is waiting for review.
+  def self_reported_school_record
+    school_change_pending? ? requested_school : school
+  end
+
+  def clear_school_change_request
+    self.school_change_requested_at = nil
+    self.requested_school = nil
+    self.school_change_pushed_at = nil
   end
 
   def most_accurate_school_name
