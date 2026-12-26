@@ -178,11 +178,27 @@ describe PushUserSchoolToSalesforce, type: :routine do
         expect(instructor.reload.school_change_pushed_at).to be_nil
       end
 
-      it 'does not mark a newer answer as sent' do
+      it 'sends and stamps the current request when the job holds an older copy' do
         stale = User.find(instructor.id)
-        instructor.update!(school_change_requested_at: 1.minute.from_now)
+        newer = FactoryBot.create :school, salesforce_id: '001NEWER00001'
+        newer_at = 1.minute.from_now.floor(6)
+        instructor.update!(requested_school: newer, school_change_requested_at: newer_at)
+
+        expect(remote_contact).to receive(:self_reported_school=).with('Rice University (001NEWER00001)')
 
         described_class.call(user: stale)
+
+        expect(instructor.reload.school_change_pushed_at).to be_present
+      end
+
+      it 'does not mark a request made after the lock was released as sent' do
+        instructor.update!(school_change_requested_at: 1.minute.from_now.floor(6))
+        allow(remote_contact).to receive(:save!) do
+          User.where(id: instructor.id).update_all(school_change_requested_at: 2.minutes.from_now.floor(6))
+          true
+        end
+
+        described_class.call(user: instructor)
 
         expect(instructor.reload.school_change_pushed_at).to be_nil
       end

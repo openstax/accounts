@@ -70,6 +70,16 @@ class PushUserSchoolToSalesforce
   # Experience's call, so their answer is recorded for review rather than
   # applied to the Contact's AccountId.
   def set_contact_school(user)
+    user.with_lock { write_contact_school(user) }
+  rescue StandardError => e
+    report(user, 'contact school update failed', e)
+    false
+  end
+
+  # Workers can run two jobs for one user at once. Holding the row lock makes
+  # the second job reload the answer the first one just wrote and stamped,
+  # instead of overwriting the Contact with an older copy.
+  def write_contact_school(user)
     contact = OpenStax::Salesforce::Remote::Contact.find(user.salesforce_contact_id)
     return true if contact.nil?
 
@@ -78,13 +88,10 @@ class PushUserSchoolToSalesforce
 
     record_push(user)
     true
-  rescue StandardError => e
-    report(user, 'contact school update failed', e)
-    false
   end
 
-  # Matching on the request time keeps a job that read an older answer from
-  # marking a newer one as sent.
+  # Matching on the request time keeps a profile edit made outside the lock
+  # from being marked as sent.
   def record_push(user)
     return if user.school_change_requested_at.blank?
 
