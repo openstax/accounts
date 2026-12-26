@@ -415,8 +415,9 @@ describe PushUserSchoolToSalesforce, type: :routine do
       end
       remote_contact = double('Contact')
       allow(contact_remote).to receive(:find).with('SF_CONTACT_999').and_return(remote_contact)
-      allow(remote_contact).to receive(:self_reported_school=)
-      allow(remote_contact).to receive(:save!).and_return(true)
+      expect(remote_contact).to receive(:self_reported_school=)
+        .with('Rice University (001SCHOOL0004)')
+      expect(remote_contact).to receive(:save!).and_return(true)
       expect(Sentry).to receive(:capture_message).with(/could not store contact SF_CONTACT_999/)
 
       described_class.call(user: instructor)

@@ -69,18 +69,21 @@ class PushUserSchoolToSalesforce
   # Whether the person is verified at the school they now claim is Customer
   # Experience's call, so their answer is recorded for review rather than
   # applied to the Contact's AccountId.
-  def set_contact_school(user)
-    user.with_lock { write_contact_school(user) }
+  def set_contact_school(user, contact_id = user.salesforce_contact_id)
+    User.transaction do
+      write_contact_school(User.lock.find(user.id), contact_id)
+    end
   rescue StandardError => e
     report(user, 'contact school update failed', e)
     false
   end
 
-  # Workers can run two jobs for one user at once. Holding the row lock makes
-  # the second job reload the answer the first one just wrote and stamped,
-  # instead of overwriting the Contact with an older copy.
-  def write_contact_school(user)
-    contact = OpenStax::Salesforce::Remote::Contact.find(user.salesforce_contact_id)
+  # Workers can run two jobs for one user at once. Reading the answer under the
+  # row lock makes the second job send what the first one just wrote and
+  # stamped, instead of overwriting the Contact with an older copy. The id is
+  # passed in because a converted Lead's Contact id may not have saved.
+  def write_contact_school(user, contact_id)
+    contact = OpenStax::Salesforce::Remote::Contact.find(contact_id)
     return true if contact.nil?
 
     contact.self_reported_school = reported_school_with_account_id(user)
