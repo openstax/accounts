@@ -140,8 +140,9 @@ class User < ApplicationRecord
 
   belongs_to :school, optional: true, inverse_of: :users
 
-  # No foreign key: UpdateSchoolSalesforceInfo deletes schools nobody is linked
-  # to, and a request must not block that. Its name stays in self_reported_school.
+  # No foreign key: UpdateSchoolSalesforceInfo deletes schools Salesforce no
+  # longer has, and a request must not block that. It repoints the request to the
+  # merge winner, or clears it when there is none. The name stays in self_reported_school.
   belongs_to :requested_school, optional: true, class_name: 'School'
 
   belongs_to :source_application, optional: true,
