@@ -58,7 +58,10 @@ module Legacy
 
       if result.errors.empty?
         security_log :user_updated, user_params: school_params.to_h
-        render json: { self_reported_school: current_user.self_reported_school }, status: :ok
+        render json: {
+          self_reported_school: current_user.self_reported_school,
+          school_change_notice: helpers.school_change_notice(current_user)
+        }, status: :ok
       else
         render json: { errors: result.errors.map(&:translate) }, status: :unprocessable_entity
       end

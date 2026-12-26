@@ -681,6 +681,8 @@ en:
         self_reported_school: Self-reported school
         self_reported_school_blank: Add your school
         self_reported_school_placeholder: School name
+        school_change_pending: "We're reviewing your change to %{requested}. Until we finish, the school on file for you is %{current}."
+        school_change_pending_no_current: "We're reviewing your change to %{requested}."
 
     signup:
       # In fields `first_name`, `last_name`, `email_address` and `username`
