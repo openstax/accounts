@@ -33,7 +33,6 @@ describe FacultyStatusLadder do
     else false
     end
   end
-
   describe '.allowed?' do
     it 'refuses an unknown target status regardless of source' do
       expect(described_class.allowed?(from: 'incomplete_signup', to: 'not_a_real_status',
@@ -280,4 +279,3 @@ describe User, 'educator_faculty_status_changed for every committed change' do
     expect(OXPosthog).to have_received(:log).with(user, 'educator_faculty_status_changed', hash_including(source: nil)).once
   end
 end
-
