@@ -19,6 +19,7 @@ class UpdateSelfReportedSchool
   protected
 
   def exec(user:, school_name:, school_id: nil)
+    user.lock!
     explicit_school = School.find_by(id: school_id) if school_id.present?
     reported_school = explicit_school || free_text_school(school_id, school_name)
     name = reported_name(explicit_school, school_name)

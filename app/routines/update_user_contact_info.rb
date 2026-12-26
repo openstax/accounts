@@ -130,12 +130,16 @@ class UpdateUserContactInfo
     ).index_by(&:salesforce_id)
   end
 
+  # The user was loaded before this transaction, so the lock reloads it: a
+  # profile edit made in between is seen, not overwritten by a stale copy.
+  #
   # An unknown faculty_verified value or a save! validation failure is
   # isolated to this one user/Contact pair; anything else propagates and
   # fails the run.
   def process_user(user, sf_contact, schools_by_salesforce_id, counts)
     # SecurityLog rows are written before save!, so a skipped user must roll them back too.
     result = ActiveRecord::Base.transaction(requires_new: true) do
+      user.lock!
       update_user_from_contact(user, sf_contact, schools_by_salesforce_id)
     end
     counts[:updated] += 1 if result[:updated]

@@ -88,6 +88,22 @@ describe UpdateUserContactInfo, type: :routine do
       expect(user).not_to be_school_change_pending
     end
 
+    it 'keeps a newer request that replaced the one the sync loaded' do
+      stale = User.find(user.id)
+      User.find(user.id).update!(self_reported_school: 'Typed second answer', requested_school: nil,
+                                 school_change_requested_at: Time.current.floor(6),
+                                 school_change_pushed_at: nil)
+      routine = described_class.new
+      routine.instance_variable_set(:@fetched_at, Time.current)
+      contact = create_sf_contact(uuid: user.uuid, faculty_verified: nil, school_change_requested: nil)
+
+      routine.send(:process_user, stale, contact, { 'SF_SCHOOL_001' => school }, Hash.new(0))
+      user.reload
+
+      expect(user).to be_school_change_pending
+      expect(user.self_reported_school).to eq 'Typed second answer'
+    end
+
     it 'leaves the answer of someone who never asked' do
       user.update!(self_reported_school: 'My own words', requested_school: nil,
                    school_change_requested_at: nil, school_change_pushed_at: nil)
