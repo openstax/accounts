@@ -124,10 +124,25 @@ class UpdateUserContactInfo
     counts
   end
 
+  # Staff often create an Account and move a Contact onto it in one sitting, before
+  # the half-hourly school sync has seen it. The Contact query already returned the
+  # whole Account, so it's cached here.
   def schools_by_salesforce_id_for(contacts_by_uuid)
-    School.where(
-      salesforce_id: contacts_by_uuid.values.compact.map(&:school_id)
-    ).index_by(&:salesforce_id)
+    contacts = contacts_by_uuid.values
+    schools = cached_schools(contacts)
+    missing = contacts.reject { |contact| schools.key?(contact.school_id) }
+                      .filter_map(&:school).uniq(&:id)
+    return schools if missing.empty?
+
+    School.transaction(requires_new: true) { UpdateSchoolSalesforceInfo.cache_schools(missing) }
+    cached_schools(contacts)
+  rescue StandardError => e
+    Sentry.capture_exception(e)
+    schools || raise
+  end
+
+  def cached_schools(contacts)
+    School.where(salesforce_id: contacts.map(&:school_id)).index_by(&:salesforce_id)
   end
 
   # The user was loaded before this transaction, so the lock reloads it: a
