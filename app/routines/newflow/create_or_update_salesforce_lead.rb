@@ -102,7 +102,8 @@ module Newflow
       end
 
       # Only create a new lead if none exists
-      if lead.nil?
+      new_lead = lead.nil?
+      if new_lead
         lead = OpenStax::Salesforce::Remote::Lead.new(email: user.best_email_address_for_salesforce)
         SecurityLog.create!(
           user: user,
@@ -146,7 +147,7 @@ module Newflow
           SecurityLog.create!(
             user: user,
             event_type: :created_salesforce_lead,
-            event_data: { lead_id: lead.id.to_s }
+            event_data: { lead_id: lead.id.to_s, new_lead: new_lead }
           )
         else
           SecurityLog.create!(

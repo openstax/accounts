@@ -50,6 +50,8 @@ module Newflow
 
         expect(user.salesforce_lead_id).to eq('SF_LEAD_123')
         expect(SecurityLog.where(event_type: :creating_new_salesforce_lead).count).to eq(1)
+        log = SecurityLog.find_by(event_type: :created_salesforce_lead)
+        expect(log.event_data['new_lead']).to eq(true)
       end
     end
 
@@ -138,6 +140,7 @@ module Newflow
 
         expect(user.salesforce_lead_id).to eq('SF_LEAD_EXISTING')
         expect(SecurityLog.where(event_type: :salesforce_lead_found_by_uuid).count).to eq(1)
+        expect(SecurityLog.find_by(event_type: :created_salesforce_lead).event_data['new_lead']).to eq(false)
         expect(SecurityLog.where(event_type: :creating_new_salesforce_lead).count).to eq(0)
       end
 

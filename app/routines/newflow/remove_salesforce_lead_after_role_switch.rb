@@ -5,16 +5,11 @@ module Newflow
 
     uses_routine CreateOrUpdateSalesforceLead
 
-    SALESFORCE_ID = /\A[a-zA-Z0-9]{15}([a-zA-Z0-9]{3})?\z/
-    private_constant :SALESFORCE_ID
-
     protected #################
 
-    # Used when an educator switches to student mid-signup. Students aren't leads, so
-    # the lead this signup created is deleted; the user_switched_signup_role security
-    # log already records the switch. A lead that existed before the signup (adopted by
-    # uuid or email) or has converted carries history this signup didn't write, so it
-    # is relabelled Student instead. A lead is never created here.
+    # Used when an educator switches to student mid-signup. Students aren't leads, so a
+    # lead Accounts created is deleted. An adopted or converted lead, or one carrying a
+    # newsletter opt-in, is relabelled Student instead. A lead is never created here.
     #
     # In development and test, `perform_later` runs inline inside SwitchSignupRole's
     # transaction, so Salesforce failures must be swallowed there or the role change
@@ -25,6 +20,11 @@ module Newflow
 
       status.set_job_name(self.class.name)
       status.set_job_args(user: user.to_global_id.to_s)
+
+      # The user may have switched back since this was queued. The row lock is held
+      # through the delete, so they can't switch back in between either.
+      user.lock!
+      return unless user.student?
 
       lead = find_lead(user)
 
@@ -39,13 +39,7 @@ module Newflow
         return
       end
 
-      created_by_signup = created_by_this_signup?(lead, user)
-      if created_by_signup == :unknown
-        raise_retryable_failure!('lead created date lookup failed', user) if retry_on_failure?
-        return
-      end
-
-      created_by_signup ? delete_lead(user, lead) : relabel_lead(user, lead)
+      deletable?(lead, user) ? delete_lead(user, lead) : relabel_lead(user, lead)
     end
 
     private ###################
@@ -94,19 +88,16 @@ module Newflow
       false
     end
 
-    # LeadSource can't tell who made a lead: CreateOrUpdateSalesforceLead stamps
-    # Account Creation on every lead it touches, adopted ones included. A lead created
-    # after this account was is one this signup made. The gem's Lead doesn't map
-    # CreatedDate, so it is read directly.
-    def created_by_this_signup?(lead, user)
-      return false if lead.is_converted || !lead.id.to_s.match?(SALESFORCE_ID)
+    def deletable?(lead, user)
+      !lead.is_converted && !user.receive_newsletter? && created_by_accounts?(lead, user)
+    end
 
-      soql = "SELECT CreatedDate FROM Lead WHERE Id = '#{lead.id}'"
-      record = ActiveForce.sfdc_client.query(soql).first
-      record.present? && Time.zone.parse(record['CreatedDate']) >= user.created_at
-    rescue StandardError => e
-      report(user, 'lead created date lookup failed', e)
-      :unknown
+    # Neither LeadSource nor created_salesforce_lead alone says who made a lead: both
+    # apply to adopted ones too. Leads logged without new_lead are kept.
+    def created_by_accounts?(lead, user)
+      SecurityLog.where(user: user, event_type: :created_salesforce_lead).any? do |log|
+        log.event_data['new_lead'] && log.event_data['lead_id'] == lead.id.to_s
+      end
     end
 
     # Mirrors the lookup order in CreateOrUpdateSalesforceLead, which can find and
