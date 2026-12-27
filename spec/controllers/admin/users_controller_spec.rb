@@ -265,6 +265,15 @@ describe Admin::UsersController, type: :controller do
         expect(application_user.reload.roles).to eq ['Admin']
       end
 
+      it 'keeps both spellings when the user holds two that differ only in case' do
+        application_user = FactoryBot.create :application_user,
+                                             application: application, user: user,
+                                             roles: %w[Admin admin]
+        submit_roles %w[admin Admin]
+
+        expect(application_user.reload.roles).to contain_exactly('admin', 'Admin')
+      end
+
       it 'clears the roles when every box is unticked' do
         application_user = FactoryBot.create :application_user,
                                              application: application, user: user, roles: ['admin']
