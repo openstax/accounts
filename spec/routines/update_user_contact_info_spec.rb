@@ -425,6 +425,41 @@ describe UpdateUserContactInfo, type: :routine do
     end
   end
 
+  describe 'a school the half-hourly sync has not cached yet' do
+    before { stub_sentry }
+    let!(:user) { FactoryBot.create :user, uuid: 'test-uuid-new-school', school: school }
+
+    def sync_onto_new_school
+      stub_salesforce_contacts(
+        [create_sf_contact(uuid: user.uuid, faculty_verified: nil,
+                           school_id: 'SF_SCHOOL_NEW', school_name: 'New Generation Academy')]
+      )
+      described_class.call
+      user.reload
+    end
+
+    it 'caches it from the Contact and links the user in the same run' do
+      sync_onto_new_school
+
+      expect(user.school).to have_attributes(
+        salesforce_id: 'SF_SCHOOL_NEW', name: 'New Generation Academy', location: 'Domestic'
+      )
+      expect(Sentry).not_to have_received(:capture_message)
+    end
+
+    it 'keeps the run going and the old school linked when caching fails' do
+      allow(UpdateSchoolSalesforceInfo).to receive(:cache_schools) do
+        School.connection.execute('SELECT 1 / 0')
+      end
+
+      sync_onto_new_school
+
+      expect(user.school).to eq(school)
+      expect(Sentry).to have_received(:capture_exception)
+      expect(Sentry).to have_received(:capture_message).with(/not cached yet SF_SCHOOL_NEW/)
+    end
+  end
+
   describe 'the faculty status PostHog event' do
     before { stub_sentry }
     let!(:user) { FactoryBot.create :user, faculty_status: :pending_faculty, uuid: 'test-uuid-posthog' }

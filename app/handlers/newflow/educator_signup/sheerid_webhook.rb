@@ -165,11 +165,9 @@ module Newflow
         School.fuzzy_search(name, city, state)
       end
 
-      # SheerID ages out every unfinished verification and calls the webhook
-      # with an error step whether or not anyone ever reached step 4. Anonymous
-      # ones are unactionable noise at ~60/day; an error that just moved a real
-      # user's status is the case a human should see. A repeat delivery or an
-      # expiry landing on an already-decided user changes nothing and stays quiet.
+      # An error is reported only when it moved a real user's status and isn't a
+      # routine ending (expired, or refused by SheerID's fraud rules). Those are on
+      # the SheeridVerification row and in the user's security log.
       # A no-user delivery with no email is the verification-created ping SheerID
       # sends before any personal info exists, so there is nothing to match yet.
       def report(verification, verification_id, user, status_changed: false)
@@ -180,7 +178,7 @@ module Newflow
             "[SheerID Webhook] No user found with verification id (#{verification_id}) and email (#{verification.email})",
             extra: { verification_id: verification_id, verification: verification.attributes }
           )
-        elsif verification.error? && status_changed
+        elsif verification.error? && !verification.routine_error? && status_changed
           Sentry.capture_message(
             '[SheerID Webhook] error step received',
             level: :warning,
