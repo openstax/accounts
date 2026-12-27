@@ -18,8 +18,10 @@
                 data: {
                   'ga-category': 'Account Creation',
                   'ga-action': 'Click',
-                  'ga-label': action[:ga_label]
-                }
+                  'ga-label': action[:ga_label],
+                  'cooldown-seconds': action[:cooldown_seconds],
+                  'cooldown-label': action[:cooldown_label]
+                }.compact
               ) do %><%= action[:label] %><% end %>
         <% else %>
           <%= link_to(
@@ -32,6 +34,9 @@
                   'ga-label': action[:ga_label]
                 }
               ) %>
+        <% end %>
+        <% if action[:show_flash] %>
+          <div class="signup-alternatives__result"><%= render partial: 'newflow/flash_messages' %></div>
         <% end %>
         <p class="signup-alternatives__description"><%= action[:description] %></p>
       </li>

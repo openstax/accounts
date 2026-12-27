@@ -1,5 +1,19 @@
 module ProfileHelper
 
+  # nil when there is nothing to say.
+  def school_change_notice(user)
+    return unless user.school_change_pending?
+
+    requested = user.self_reported_school
+    if user.school.nil? || user.school.placeholder?
+      return I18n.t(:"legacy.users.edit.school_change_pending_no_current", requested: requested)
+    end
+
+    I18n.t(
+      :"legacy.users.edit.school_change_pending", requested: requested, current: user.school.name
+    )
+  end
+
   def newflow_way_to_login(provider:, user_authentications: nil, has_authentication: nil, current_providers:)
     if has_authentication.nil?
       if user_authentications.nil?

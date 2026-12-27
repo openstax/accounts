@@ -8,6 +8,7 @@
 //= require ./educator_signup_email_validations
 //= require ./educator_complete_dynamic
 //= require ./recaptcha_submit
+//= require ./cooldown_button
 //= require intlTelInput
 //= require multiselect
 //= require libphonenumber/utils
@@ -18,6 +19,9 @@ $(document).ready(function(){
   // The escape-hatch button_to forms can precede the step's own form; focusing
   // one would leave a stray Enter away from switching account type.
   $('form:not(.signup-alternatives__form):first *:input[type!=hidden]:first').focus();
+
+  // On a phone the resend result can be below the fold; focusing scrolls to it.
+  $('.signup-alternatives__result .newflow-message').focus();
 
   $('[data-toggle="tooltip"]').tooltip()
 

@@ -38,4 +38,13 @@ RSpec.describe Newflow::SendSignupConfirmationEmail, type: :routine do
     args = enqueued_jobs.last['arguments']
     expect(args.last['args'].last['show_pin']).to eq false
   end
+
+  it 'starts the resend interval when the email is requested, not when a worker sends it' do
+    requested_at = Time.current.change(usec: 0)
+    Timecop.freeze(requested_at) { described_class.call(email_address: email_address) }
+    expect(email_address.reload.confirmation_sent_at).to eq requested_at
+
+    Timecop.freeze(requested_at + 30.seconds) { perform_enqueued_jobs }
+    expect(email_address.reload.confirmation_sent_at).to eq requested_at
+  end
 end

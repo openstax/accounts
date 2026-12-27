@@ -36,7 +36,5 @@ class NewflowMailer < ApplicationMailer
                   else
                     'Confirm your email address'
                   end
-
-    email_address.update_column(:confirmation_sent_at, Time.now)
   end
 end

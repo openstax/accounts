@@ -6,6 +6,8 @@ module Newflow
     LEAD_SOURCE =  'Account Creation'
     DEFAULT_REFERRING_APP_NAME = 'Accounts'
     TITLE_MAX_LENGTH = 128
+    FIRST_NAME_MAX_LENGTH = 40
+    LAST_NAME_MAX_LENGTH = 80
 
     ADOPTION_STATUS_FROM_USER = {
       as_primary: 'Confirmed Adoption Won',
@@ -119,6 +121,7 @@ module Newflow
       )
 
       saved = save_with_picklist_fallback(lead, user: user, event_type: :salesforce_lead_save_failed)
+      saved ||= retry_without_state(lead, user)
 
       # A stale school salesforce_id (e.g. an Account merged away in Salesforce)
       # is rejected as a cross-reference error. Retry once with the fallback
@@ -240,8 +243,8 @@ module Newflow
     end
 
     def assign_lead_fields(lead, user, sf_role:, sf_position:, adoption_json:)
-      lead.first_name = user.first_name
-      lead.last_name = user.last_name
+      lead.first_name = user.first_name&.first(FIRST_NAME_MAX_LENGTH)
+      lead.last_name = user.last_name&.first(LAST_NAME_MAX_LENGTH)
       lead.phone = user.phone_number
       lead.source = LEAD_SOURCE
       lead.application_source = DEFAULT_REFERRING_APP_NAME
@@ -282,24 +285,13 @@ module Newflow
     def assign_school_fields(lead, user, sf_school_id)
       lead.school = user.most_accurate_school_name
       lead.city = user.most_accurate_school_city
-      lead.country = user.most_accurate_school_country
       lead.self_reported_school = user.self_reported_school
       lead.sheerid_school_name = user.sheerid_reported_school
       lead.account_id = sf_school_id
       lead.school_id = sf_school_id
-
-      state = user.most_accurate_school_state
-      unless state.blank?
-        state = nil unless US_STATES.map(&:downcase).include? state.downcase
-      end
-      return if state.nil?
-
-      # Figure out if the State is an abbreviation or the full name
-      if state == state.upcase
-        lead.state_code = state
-      else
-        lead.state = state
-      end
+      SalesforceLeadState.assign(
+        lead, state: user.most_accurate_school_state, country: user.most_accurate_school_country
+      )
     end
 
     def resolve_salesforce_school_id(user)
@@ -341,6 +333,25 @@ module Newflow
       )
 
       record.save
+    end
+
+    # A state Salesforce won't take shouldn't cost us the rest of the lead.
+    def retry_without_state(lead, user)
+      return false unless SalesforceLeadState.rejected?(lead.errors&.full_messages&.join(' '))
+
+      Sentry.capture_message(
+        "Salesforce rejected state #{lead.state.inspect} with country #{lead.country.inspect} " \
+        "for user #{user.id}; retrying lead save without it",
+        level: :warning
+      )
+      SecurityLog.create!(
+        user: user,
+        event_type: :salesforce_lead_save_failed,
+        event_data: { retrying_without: ['state'] }
+      )
+
+      lead.state = nil
+      lead.save
     end
 
     # Only returns a non-empty list when every field Salesforce rejected maps to an
