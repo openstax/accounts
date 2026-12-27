@@ -161,6 +161,34 @@ describe UpdateSchoolSalesforceInfo, type: :routine do
       end
     end
 
+    context 'when only a student\'s instructor claim points at the missing school' do
+      let(:claimed_school) { FactoryBot.create :school }
+      let!(:claim) do
+        FactoryBot.create :instructor_connection, school: claimed_school, school_name: 'Typed School'
+      end
+
+      before { stub_schools school }
+
+      it 'moves the claim to the merge winner and deletes the school' do
+        allow_any_instance_of(described_class).to(
+          receive(:merge_winner_salesforce_id).with(claimed_school.salesforce_id)
+            .and_return(school.salesforce_id)
+        )
+
+        described_class.call
+
+        expect(claim.reload.school_id).to eq school.id
+        expect(School.exists?(claimed_school.id)).to eq false
+      end
+
+      it 'clears the link, keeps the name, and deletes the school when there is no winner' do
+        described_class.call
+
+        expect(claim.reload).to have_attributes(school_id: nil, school_name: 'Typed School')
+        expect(School.exists?(claimed_school.id)).to eq false
+      end
+    end
+
     it 'skips reconciliation when the school turns out to still exist in Salesforce' do
       stub_schools school
       allow_any_instance_of(described_class).to(

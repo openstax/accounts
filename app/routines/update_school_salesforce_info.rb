@@ -8,6 +8,8 @@ class UpdateSchoolSalesforceInfo
   HAS_USERS = 'EXISTS (SELECT 1 FROM "users" WHERE "users"."school_id" = "schools"."id")'.freeze
   HAS_PENDING_REQUESTS =
     'EXISTS (SELECT 1 FROM "users" WHERE "users"."requested_school_id" = "schools"."id")'.freeze
+  HAS_INSTRUCTOR_CONNECTIONS =
+    'EXISTS (SELECT 1 FROM "instructor_connections" WHERE "instructor_connections"."school_id" = "schools"."id")'.freeze
 
   SF_TO_DB_CACHE_COLUMNS_MAP = {
     id: :salesforce_id,
@@ -61,8 +63,11 @@ class UpdateSchoolSalesforceInfo
     log('Starting UpdateSchoolSalesforceInfo')
 
     # Check if any Schools that have 0 users have been deleted from Salesforce and remove them.
-    # A school only a pending request points at is left for reconcile_schools_with_users.
-    School.where("NOT #{HAS_USERS} AND NOT #{HAS_PENDING_REQUESTS}").find_in_batches(batch_size: BATCH_SIZE) do |schools|
+    # A school only a pending request or a student's instructor claim points at is left
+    # for reconcile_schools_with_users.
+    School.where(
+      "NOT #{HAS_USERS} AND NOT #{HAS_PENDING_REQUESTS} AND NOT #{HAS_INSTRUCTOR_CONNECTIONS}"
+    ).find_in_batches(batch_size: BATCH_SIZE) do |schools|
       salesforce_ids = schools.map(&:salesforce_id)
 
       existing_salesforce_ids = OpenStax::Salesforce::Remote::School.select(:id).where(
@@ -123,9 +128,10 @@ class UpdateSchoolSalesforceInfo
   # users fail with INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY. Repoint
   # users to the merge winner while Salesforce still remembers it, otherwise
   # detach them so the 'Find Me A Home' fallback applies at lead time. Pending
-  # school change requests are repointed or cleared the same way.
+  # school change requests and students' instructor claims are repointed or cleared
+  # the same way.
   def reconcile_schools_with_users
-    School.where("#{HAS_USERS} OR #{HAS_PENDING_REQUESTS}").find_in_batches(batch_size: BATCH_SIZE) do |schools|
+    School.where("#{HAS_USERS} OR #{HAS_PENDING_REQUESTS} OR #{HAS_INSTRUCTOR_CONNECTIONS}").find_in_batches(batch_size: BATCH_SIZE) do |schools|
       salesforce_ids = schools.map(&:salesforce_id)
 
       existing_salesforce_ids = OpenStax::Salesforce::Remote::School.select(:id).where(
@@ -167,6 +173,7 @@ class UpdateSchoolSalesforceInfo
     if winner
       users_moved = User.where(school_id: school.id).update_all(school_id: winner.id)
       User.where(requested_school_id: school.id).update_all(requested_school_id: winner.id)
+      InstructorConnection.where(school_id: school.id).update_all(school_id: winner.id)
       school.delete
       log("Moved #{users_moved} users from merged school #{school.salesforce_id} to #{winner.salesforce_id}")
     elsif winner_salesforce_id
@@ -176,6 +183,7 @@ class UpdateSchoolSalesforceInfo
     else
       users_detached = User.where(school_id: school.id).update_all(school_id: nil)
       User.where(requested_school_id: school.id).update_all(requested_school_id: nil)
+      InstructorConnection.where(school_id: school.id).update_all(school_id: nil)
       school.delete
       Sentry.capture_message(
         '[UpdateSchoolSalesforceInfo] school missing from Salesforce with no merge winner; detached its users',
