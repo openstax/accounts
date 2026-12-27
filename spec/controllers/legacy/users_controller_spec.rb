@@ -93,6 +93,27 @@ describe Legacy::UsersController, type: :controller do
         expect(user.self_reported_school).to eq 'Hogwarts Academy'
       end
 
+      it 'says so when the change has to be reviewed' do
+        current = FactoryBot.create :school, name: 'Houston City College'
+        user.update!(role: :instructor, salesforce_contact_id: '003CONTACT', school: current)
+
+        value = { school_name: 'Rice', school_id: school.id }
+        put(:update, params: { name: 'self_reported_school', value: value })
+
+        body = JSON.parse(response.body)
+        expect(body['self_reported_school']).to eq 'Rice University'
+        expect(body['school_change_notice'])
+          .to include('change to Rice University', 'for you is Houston City College')
+        expect(user.reload.school).to eq current
+      end
+
+      it 'has no notice when the change applies at once' do
+        value = { school_name: 'Rice', school_id: school.id }
+        put(:update, params: { name: 'self_reported_school', value: value })
+
+        expect(JSON.parse(response.body)['school_change_notice']).to be_nil
+      end
+
       it 'refuses a string value under the school field name' do
         put(:update, params: { name: 'self_reported_school', value: 'Rice' })
 

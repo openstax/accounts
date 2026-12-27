@@ -168,23 +168,20 @@ describe Newflow::EducatorSignup::SheeridWebhook, type: :routine do
       )
     end
 
-    it 'maps expiredVerification to sheerid_expired, still reporting it since a user is attached' do
-      details = response_for(
-        current_step: 'error', error_ids: ['expiredVerification'], with_person_info: false
-      )
-      stub_details(verification_id, details)
+    {
+      'expiredVerification' => [User::SHEERID_EXPIRED, :sheerid_webhook_expired],
+      'fraudRulesReject' => [User::SHEERID_ERROR, :sheerid_webhook_error]
+    }.each do |error_id, (status, event_type)|
+      it "records #{error_id} as #{status} without reporting it" do
+        details = response_for(current_step: 'error', error_ids: [error_id], with_person_info: false)
+        stub_details(verification_id, details)
 
-      call_webhook
+        call_webhook
 
-      expect(user.reload.faculty_status).to eq(User::SHEERID_EXPIRED)
-      expect(SecurityLog.where(event_type: :sheerid_webhook_expired, user: user).count).to eq(1)
-      expect(Sentry).to have_received(:capture_message).with(
-        '[SheerID Webhook] error step received',
-        level: :warning,
-        extra: {
-          user_id: user.id, verification_id: verification_id, error_ids: ['expiredVerification']
-        }
-      )
+        expect(user.reload.faculty_status).to eq(status)
+        expect(SecurityLog.where(event_type: event_type, user: user).count).to eq(1)
+        expect(Sentry).not_to have_received(:capture_message)
+      end
     end
 
     it 'refuses to downgrade a confirmed_faculty user, logs the refusal, and stays out of Sentry' do
