@@ -79,6 +79,15 @@
   overflow-wrap: anywhere;
 }
 
+.account-profile__notice {
+  margin: 0;
+
+  // Cancels the flex gap; display: none would keep screen readers from announcing new text.
+  &:empty {
+    margin-top: -0.8rem;
+  }
+}
+
 .account-profile__list {
   list-style: none;
   margin: 0 0 0.8rem;

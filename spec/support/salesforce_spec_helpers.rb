@@ -1,18 +1,21 @@
 module SalesforceSpecHelpers
   # Helper method to create a Salesforce contact mock
   def create_sf_contact(uuid:, faculty_verified:, contact_id: 'SF_CONTACT_001',
-                        school_id: 'SF_SCHOOL_001')
+                        school_id: 'SF_SCHOOL_001', school_name: 'Houston City College',
+                        school_change_requested: nil)
     contact = OpenStax::Salesforce::Remote::Contact.new(
       id: contact_id,
       accounts_uuid: uuid,
       faculty_verified: faculty_verified,
       school_type: 'College/University (4)',
-      adoption_status: 'Not Adopter'
+      adoption_status: 'Not Adopter',
+      school_change_requested: school_change_requested
     )
 
     # Mock the school association
     sf_school = OpenStax::Salesforce::Remote::School.new(
       id: school_id,
+      name: school_name,
       school_location: 'Domestic',
       is_kip: false,
       is_child_of_kip: false

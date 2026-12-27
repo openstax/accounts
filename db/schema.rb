@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema.define(version: 2026_11_13_000011) do
+ActiveRecord::Schema.define(version: 2026_12_24_000011) do
 
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
@@ -540,6 +540,9 @@ ActiveRecord::Schema.define(version: 2026_11_13_000011) do
     t.datetime "profile_nudge_redirected_at"
     t.datetime "profile_completed_at"
     t.datetime "salesforce_student_signup_pushed_at"
+    t.datetime "school_change_requested_at"
+    t.bigint "requested_school_id"
+    t.datetime "school_change_pushed_at"
     t.datetime "check_in_completed_at"
     t.datetime "check_in_dismissed_at"
     t.integer "check_in_dismissal_count", default: 0, null: false
