@@ -71,6 +71,30 @@ describe Api::V1::UserRepresenter, type: :representer do
     end
   end
 
+  context 'requested_school_name' do
+    def private_hash
+      representer.to_hash(user_options: {include_private_data: true})
+    end
+
+    it 'is private' do
+      user.school_change_requested_at = Time.current
+      user.requested_school = FactoryBot.build(:school, name: 'Rice University')
+      expect(representer.to_hash).not_to have_key('requested_school_name')
+      expect(private_hash['requested_school_name']).to eq 'Rice University'
+    end
+
+    it 'is the typed name when no school matched' do
+      user.school_change_requested_at = Time.current
+      user.self_reported_school = 'Hogwarts Academy'
+      expect(private_hash['requested_school_name']).to eq 'Hogwarts Academy'
+    end
+
+    it 'is null when no change is waiting' do
+      expect(private_hash).to have_key('requested_school_name')
+      expect(private_hash['requested_school_name']).to be_nil
+    end
+  end
+
   context 'school_name' do
     it 'is not there normally' do
       expect(representer.to_hash).not_to have_key('school_name')
@@ -92,6 +116,44 @@ describe Api::V1::UserRepresenter, type: :representer do
       expect(
         representer.to_hash(user_options: {include_private_data: true})['school_name']
       ).to eq user.school.name
+    end
+  end
+
+  context 'Assignable at the user\'s school' do
+    let(:private_hash) { representer.to_hash(user_options: { include_private_data: true }) }
+
+    before { user.school = school }
+
+    it 'is not there normally' do
+      expect(representer.to_hash).not_to have_key('assignable_school_integrated')
+      expect(representer.to_hash).not_to have_key('assignable_school_integration_possible')
+    end
+
+    it 'reads assignable_school_integrated from the school\'s own integration, not its contacts' do
+      school.update!(assignable_integrated: true, has_assignable_contacts: false)
+
+      expect(private_hash['assignable_school_integrated']).to eq true
+      expect(private_hash['assignable_school_integration_possible']).to eq false
+    end
+
+    it 'ignores has_assignable_contacts' do
+      school.update!(assignable_integrated: false, has_assignable_contacts: true)
+
+      expect(private_hash['assignable_school_integrated']).to eq false
+    end
+
+    it 'reports a district or system integration as possible' do
+      school.update!(assignable_integration_possible: true)
+
+      expect(private_hash['assignable_school_integrated']).to eq false
+      expect(private_hash['assignable_school_integration_possible']).to eq true
+    end
+
+    it 'is left out when the user has no school' do
+      user.school = nil
+
+      expect(private_hash).not_to have_key('assignable_school_integrated')
+      expect(private_hash).not_to have_key('assignable_school_integration_possible')
     end
   end
 

@@ -4,6 +4,7 @@ class SheeridVerification < ApplicationRecord
   PENDING = 'docUpload'
   ERROR = 'error'
   EXPIRED_ERROR_ID = 'expiredVerification'
+  FRAUD_ERROR_ID = 'fraudRulesReject'
 
   validates :verification_id, presence: true
   validates :current_step, presence: true
@@ -26,6 +27,11 @@ class SheeridVerification < ApplicationRecord
 
   def expired?
     error? && error_ids == [EXPIRED_ERROR_ID]
+  end
+
+  # Ordinary ways for a verification to end, as opposed to something being broken.
+  def routine_error?
+    error? && error_ids.present? && (error_ids - [EXPIRED_ERROR_ID, FRAUD_ERROR_ID]).empty?
   end
 
   # Translate SheerID nomenclature to `User#faculty_status` nomenclature.

@@ -48,11 +48,14 @@ def user_matcher(user, include_private_data: false)
         Api::V1::ExternalIdRepresenter.new(external_id).to_hash.symbolize_keys
       end
     )
-    base_hash[:assignable_school_integrated] = user.school.has_assignable_contacts
+    base_hash[:assignable_school_integrated] = user.school.assignable_integrated
+    base_hash[:assignable_school_integration_possible] = user.school.assignable_integration_possible
     base_hash[:assignable_user] = user.external_ids.any?
   end
 
   base_hash.delete_if { |k,v| v.nil? }
+  # Rendered even when null, unlike the rest.
+  base_hash[:requested_school_name] = user.requested_school_name if include_private_data
 
   base_hash
 end

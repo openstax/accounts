@@ -5,6 +5,115 @@ describe UpdateUserContactInfo, type: :routine do
 
   let!(:school) { FactoryBot.create :school, salesforce_id: 'SF_SCHOOL_001' }
 
+  describe 'a school change waiting for review' do
+    let(:requested) { FactoryBot.create :school, salesforce_id: 'SF_SCHOOL_002', name: 'Rice University' }
+    let!(:user) do
+      FactoryBot.create :user, role: :instructor, uuid: 'test-uuid-school', school: school,
+                               self_reported_school: requested.name, requested_school: requested,
+                               school_change_requested_at: 1.hour.ago,
+                               school_change_pushed_at: 30.minutes.ago
+    end
+
+    before { stub_sentry }
+
+    def sync_contact(flag, school_id: 'SF_SCHOOL_001', school_name: 'Houston City College')
+      stub_salesforce_contacts(
+        [create_sf_contact(uuid: user.uuid, faculty_verified: nil, school_id: school_id,
+                           school_name: school_name, school_change_requested: flag)]
+      )
+      described_class.call
+      user.reload
+    end
+
+    it 'keeps waiting while Salesforce holds the request' do
+      sync_contact('Rice University (001A000000AbCdEFGH)')
+
+      expect(user).to be_school_change_pending
+      expect(user.school).to eq school
+      expect(user.self_reported_school).to eq 'Rice University'
+    end
+
+    it 'puts the profile back on the school on file when the change is declined' do
+      sync_contact(nil)
+
+      expect(user).not_to be_school_change_pending
+      expect(user.requested_school).to be_nil
+      expect(user.school_change_pushed_at).to be_nil
+      expect(user.self_reported_school).to eq 'Houston City College'
+    end
+
+    it 'keeps what the user typed when the Contact is on the placeholder school' do
+      sync_contact(nil, school_name: School::PLACEHOLDER_NAME)
+
+      expect(user).not_to be_school_change_pending
+      expect(user.self_reported_school).to eq 'Rice University'
+    end
+
+    it 'waits for a request the push has not delivered' do
+      user.update!(school_change_pushed_at: nil)
+      sync_contact(nil)
+
+      expect(user).to be_school_change_pending
+      expect(user.self_reported_school).to eq 'Rice University'
+    end
+
+    it 'ignores a Contact read before the push landed' do
+      user.update!(school_change_pushed_at: 1.minute.from_now)
+      sync_contact(nil)
+
+      expect(user).to be_school_change_pending
+    end
+
+    it 'is finished when the Contact moves to the requested school' do
+      sync_contact(nil, school_id: 'SF_SCHOOL_002', school_name: 'Rice University')
+
+      expect(user).not_to be_school_change_pending
+      expect(user.school).to eq requested
+      expect(user.self_reported_school).to eq 'Rice University'
+    end
+
+    it 'is finished when staff move the Contact to some other school' do
+      other = FactoryBot.create :school, salesforce_id: 'SF_SCHOOL_003'
+      sync_contact('Rice University', school_id: 'SF_SCHOOL_003', school_name: other.name)
+
+      expect(user).not_to be_school_change_pending
+      expect(user.school).to eq other
+      expect(user.self_reported_school).to eq other.name
+    end
+
+    it 'is finished when the user was already linked to the requested school' do
+      user.update!(school: requested)
+      sync_contact('Rice University', school_id: 'SF_SCHOOL_002', school_name: 'Rice University')
+
+      expect(user).not_to be_school_change_pending
+    end
+
+    it 'keeps a newer request that replaced the one the sync loaded' do
+      stale = User.find(user.id)
+      User.find(user.id).update!(self_reported_school: 'Typed second answer', requested_school: nil,
+                                 school_change_requested_at: Time.current.floor(6),
+                                 school_change_pushed_at: nil)
+      routine = described_class.new
+      routine.instance_variable_set(:@fetched_at, Time.current)
+      contact = create_sf_contact(uuid: user.uuid, faculty_verified: nil, school_change_requested: nil)
+
+      routine.send(:process_user, stale, contact, { 'SF_SCHOOL_001' => school }, Hash.new(0))
+      user.reload
+
+      expect(user).to be_school_change_pending
+      expect(user.self_reported_school).to eq 'Typed second answer'
+    end
+
+    it 'leaves the answer of someone who never asked' do
+      user.update!(self_reported_school: 'My own words', requested_school: nil,
+                   school_change_requested_at: nil, school_change_pushed_at: nil)
+      sync_contact(nil)
+
+      expect(user.self_reported_school).to eq 'My own words'
+      expect(user).not_to be_school_change_pending
+    end
+  end
+
   # The ladder (FacultyStatusLadder, via User#advance_faculty_status!) is the
   # single source of truth for what this routine is allowed to apply: any
   # rank increase, and -- because this routine always passes source:
@@ -313,6 +422,58 @@ describe UpdateUserContactInfo, type: :routine do
       expect {
         described_class.call
       }.not_to change { SecurityLog.count }
+    end
+  end
+
+  describe 'a school the half-hourly sync has not cached yet' do
+    before { stub_sentry }
+    let!(:user) { FactoryBot.create :user, uuid: 'test-uuid-new-school', school: school }
+
+    def sync_onto_new_school
+      stub_salesforce_contacts(
+        [create_sf_contact(uuid: user.uuid, faculty_verified: nil,
+                           school_id: 'SF_SCHOOL_NEW', school_name: 'New Generation Academy')]
+      )
+      described_class.call
+      user.reload
+    end
+
+    it 'caches it from the Contact and links the user in the same run' do
+      sync_onto_new_school
+
+      expect(user.school).to have_attributes(
+        salesforce_id: 'SF_SCHOOL_NEW', name: 'New Generation Academy', location: 'Domestic'
+      )
+      expect(Sentry).not_to have_received(:capture_message)
+    end
+
+    it 'keeps the run going and the old school linked when caching fails' do
+      allow(UpdateSchoolSalesforceInfo).to receive(:cache_schools) do
+        School.connection.execute('SELECT 1 / 0')
+      end
+
+      sync_onto_new_school
+
+      expect(user.school).to eq(school)
+      expect(Sentry).to have_received(:capture_exception)
+      expect(Sentry).to have_received(:capture_message).with(/not cached yet SF_SCHOOL_NEW/)
+    end
+  end
+
+  describe 'the faculty status PostHog event' do
+    before { stub_sentry }
+    let!(:user) { FactoryBot.create :user, faculty_status: :pending_faculty, uuid: 'test-uuid-posthog' }
+
+    it 'sees every attribute of the school the sync linked' do
+      school_names = []
+      allow(OXPosthog).to receive(:log) do |logged_user, event, *|
+        school_names << logged_user.school.name if event == 'educator_faculty_status_changed'
+      end
+      stub_salesforce_contacts([create_sf_contact(uuid: user.uuid, faculty_verified: 'confirmed_faculty')])
+
+      described_class.call
+
+      expect(school_names).to eq([school.name])
     end
   end
 

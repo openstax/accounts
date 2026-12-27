@@ -8,37 +8,26 @@ class JsonAndStringParameterFilter
     @json_key_regexp = Regexp.new(@json_key_filters.join('|'), true)
   end
 
-  def filter_data_by_key(data, key_regexp)
-    if data.is_a?(Hash)
-      data.keys.each do |key|
-        if data[key].is_a?(Hash)
-          filter_data_by_key(data[key], key_regexp)
-        elsif data[key].is_a?(String)
-          data[key] = '[FILTERED]' if key =~ key_regexp
-        end
-      end
-    end
-  end
-
-  def filter_data_by_value(data, value_filters)
-    data.keys.each do |key|
-      if data[key].is_a?(Hash)
-        filter_data_by_value(data[key], value_filters)
-      elsif data[key].is_a?(String)
-        value_filters.each do |value_filter|
-          data[key] = '[FILTERED]' if value_filter.call(data[key])
-        end
-      end
+  # Returns a redacted copy, looking inside nested objects and lists. A list
+  # under a sensitive key is sensitive too.
+  def redact(data, key_regexp, sensitive: false)
+    case data
+    when Hash
+      data.to_h { |key, value| [key, redact(value, key_regexp, sensitive: key.to_s.match?(key_regexp))] }
+    when Array
+      data.map { |value| redact(value, key_regexp, sensitive: sensitive) }
+    when String
+      sensitive || @value_filters.any? { |filter| filter.call(data) } ? '[FILTERED]' : data
+    else
+      data
     end
   end
 
   def run(param_key, param_value)
     json_data = JSON.parse(param_key) rescue nil
 
-    if json_data
-      filter_data_by_key(json_data, @json_key_regexp)
-      filter_data_by_value(json_data, @value_filters)
-      param_key.gsub!(/^.*$/, json_data.to_json)
+    if json_data.is_a?(Hash) || json_data.is_a?(Array)
+      param_key.replace(redact(json_data, @json_key_regexp).to_json)
       # no need to do anything with param_value as it's nil
     elsif param_value.is_a?(String)
       if param_key =~ @string_regexp
@@ -49,8 +38,7 @@ class JsonAndStringParameterFilter
         end
       end
     elsif param_value.is_a?(Hash)
-      filter_data_by_key(param_value, @string_regexp)
-      filter_data_by_value(param_value, @value_filters)
+      param_value.replace(redact(param_value, @string_regexp))
     end
   end
 

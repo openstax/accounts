@@ -33,6 +33,17 @@ describe FetchBookData, type: :lib, vcr: VCR_OPTS do
       end
     end
 
+    context 'when the connection cannot be opened in time' do
+      before do
+        allow(Net::HTTP).to receive(:start).and_raise(Net::OpenTimeout)
+      end
+
+      it 'returns an empty array and reports a timeout' do
+        expect(Sentry).to receive(:capture_message).with(/timed out/)
+        expect(actual_titles).to eq([])
+      end
+    end
+
     context 'when there is any other exception' do
       before do
         allow(Net::HTTP).to receive(:start).and_raise(StandardError)
@@ -118,6 +129,79 @@ describe FetchBookData, type: :lib do
       expect(books_for([old_edition, new_edition]))
         .to eq([{ title: 'Principles of Finance 2e', salesforce_abbreviation: 'Finance',
                   cover_url: 'new.png' }])
+    end
+  end
+
+  describe '#cms_fetch' do
+    let(:http) { instance_double(Net::HTTP) }
+    let(:uri) { URI(described_class::SUBJECTS_URL) }
+
+    it 'sends the request on the connection that carries the timeouts' do
+      timeouts = {
+        open_timeout: described_class::OPEN_TIMEOUT, read_timeout: described_class::READ_TIMEOUT
+      }
+      response = instance_double(Net::HTTPOK, body: '{"books": []}')
+      expect(Net::HTTP).to receive(:start)
+        .with(uri.host, uri.port, hash_including(timeouts)).and_yield(http)
+      expect(http).to receive(:request).with(an_instance_of(Net::HTTP::Get)).and_return(response)
+      expect(Net::HTTP).not_to receive(:get_response)
+
+      body = described_class.new.send(:cms_fetch, described_class::SUBJECTS_URL)
+      expect(body).to eq('books' => [])
+    end
+  end
+
+  describe 'when a fetch fails' do
+    before do
+      allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+    end
+
+    it 'does not cache an empty title list' do
+      items = [book('book_state' => 'live', 'book_subjects' => [{ 'subject_name' => 'Math' }])]
+      calls = [nil, { 'items' => items }]
+      allow_any_instance_of(described_class).to receive(:cms_fetch) { calls.shift }
+
+      expect(described_class.new.titles).to eq([])
+      expect(described_class.new.titles).to eq([['Math', [['A Book', 'A Book']]]])
+    end
+
+    it 'does not cache an empty subject list' do
+      books = [book('book_state' => 'live', 'subjects' => ['Math'])]
+      calls = [nil, { 'books' => books }]
+      allow_any_instance_of(described_class).to receive(:cms_fetch) { calls.shift }
+
+      expect(described_class.new.books_by_subject).to eq([])
+      expect(described_class.new.books_by_subject.map { |s| s[:subject_name] }).to eq(['Math'])
+    end
+  end
+
+  describe '#abbreviations_by_slug' do
+    let(:body) do
+      {
+        'items' => [
+          { 'meta' => { 'slug' => 'psychology-2e' }, 'salesforce_abbreviation' => 'Psychology' },
+          { 'meta' => { 'slug' => 'psychology' }, 'salesforce_abbreviation' => 'Psychology' },
+          { 'meta' => { 'slug' => 'polish-book' }, 'salesforce_abbreviation' => nil },
+          { 'meta' => { 'slug' => 'unlisted-book' }, 'salesforce_abbreviation' => '' }
+        ]
+      }
+    end
+
+    it 'maps every slug with an abbreviation, whatever the book state' do
+      allow_any_instance_of(described_class).to receive(:cms_fetch).with(described_class::SLUGS_URL).and_return(body)
+
+      expect(described_class.new.abbreviations_by_slug).to eq(
+        'psychology-2e' => 'Psychology', 'psychology' => 'Psychology'
+      )
+    end
+
+    it 'returns an empty hash and does not cache when the fetch fails' do
+      allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+      calls = [nil, body]
+      allow_any_instance_of(described_class).to receive(:cms_fetch) { calls.shift }
+
+      expect(described_class.new.abbreviations_by_slug).to eq({})
+      expect(described_class.new.abbreviations_by_slug).to include('psychology-2e' => 'Psychology')
     end
   end
 end

@@ -373,6 +373,39 @@ RSpec.describe Api::V1::UsersController, type: :controller, api: true, version: 
       )
     end
 
+    it 'sends user_created_by_app with the app name when it creates a user' do
+      allow(OXPosthog).to receive(:log)
+
+      api_post :find_or_create,
+               foc_trusted_application_token,
+               body: { email: 'a-new-email@test.com', first_name: 'Ezekiel', last_name: 'Jones', already_verified: true }
+
+      expect(OXPosthog).to have_received(:log).once.with(
+        User.order(:id).last, 'user_created_by_app', client_app: foc_trusted_application.name
+      )
+    end
+
+    it 'does not send user_created_by_app when it finds an existing user' do
+      allow(OXPosthog).to receive(:log)
+      AddEmailToUser.call('verified-claimed@test.com', user_2, already_verified: true)
+
+      api_post :find_or_create,
+               foc_trusted_application_token,
+               body: { email: 'verified-claimed@test.com', already_verified: true }
+
+      expect(response.code).to eq('201')
+      expect(OXPosthog).not_to have_received(:log).with(anything, 'user_created_by_app', anything)
+    end
+
+    it 'does not send user_created_by_app when the input is invalid' do
+      allow(OXPosthog).to receive(:log)
+
+      api_post :find_or_create, foc_trusted_application_token, body: {}
+
+      expect(response).to have_http_status :unprocessable_entity
+      expect(OXPosthog).not_to have_received(:log).with(anything, 'user_created_by_app', anything)
+    end
+
     it 'creates a new user with first name, last name and full name if given' do
       expect do
         api_post :find_or_create,
@@ -532,6 +565,36 @@ RSpec.describe Api::V1::UsersController, type: :controller, api: true, version: 
       expect(response.body_as_hash).to eq(
         external_id: valid_body[:external_id], role: 'unknown_role'
       )
+    end
+
+    it 'sends user_external_id_added with the app name when the id is created' do
+      allow(OXPosthog).to receive(:log)
+
+      api_post :create_external_id, trusted_application_token, body: valid_body
+
+      expect(OXPosthog).to have_received(:log).once.with(
+        user, 'user_external_id_added', client_app: trusted_application.name
+      )
+    end
+
+    it 'does not send user_external_id_added when the external id is already taken' do
+      FactoryBot.create :external_id, user: user, external_id: valid_body[:external_id], role: 'unknown_role'
+      allow(OXPosthog).to receive(:log)
+
+      api_post :create_external_id, trusted_application_token, body: valid_body
+
+      expect(response).to have_http_status :unprocessable_entity
+      expect(OXPosthog).not_to have_received(:log).with(anything, 'user_external_id_added', anything)
+    end
+
+    it 'does not send user_external_id_added when the user does not exist' do
+      allow(OXPosthog).to receive(:log)
+
+      api_post :create_external_id, trusted_application_token,
+               body: { user_id: 0, external_id: SecureRandom.uuid }
+
+      expect(response).to have_http_status :unprocessable_entity
+      expect(OXPosthog).not_to have_received(:log).with(anything, 'user_external_id_added', anything)
     end
 
     it "should not create a new external id for a user that does not exist" do

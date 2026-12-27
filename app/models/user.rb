@@ -80,6 +80,11 @@ class User < ApplicationRecord
     }
   )
 
+  attr_accessor(:faculty_status_source)
+
+  after_update(:record_faculty_status_change, if: :saved_change_to_faculty_status?)
+  after_commit(:send_faculty_status_changed_event)
+
   before_validation(:strip_fields)
   before_validation(:remove_special_chars)
 
@@ -135,6 +140,11 @@ class User < ApplicationRecord
 
   belongs_to :school, optional: true, inverse_of: :users
 
+  # No foreign key: UpdateSchoolSalesforceInfo deletes schools Salesforce no
+  # longer has, and a request must not block that. It repoints the request to the
+  # merge winner, or clears it when there is none. The name stays in self_reported_school.
+  belongs_to :requested_school, optional: true, class_name: 'School'
+
   belongs_to :source_application, optional: true,
              class_name: 'Doorkeeper::Application', foreign_key: :source_application_id
 
@@ -171,6 +181,40 @@ class User < ApplicationRecord
 
   def contact
     OpenStax::Salesforce::Remote::Contact.find(salesforce_contact_id)
+  end
+
+  # A Contact's school is Customer Experience's to change, and
+  # UpdateUserContactInfo copies it back here every few minutes.
+  def school_managed_in_salesforce?
+    !student? && salesforce_contact_id.present?
+  end
+
+  def school_change_pending?
+    school_change_requested_at.present?
+  end
+
+  def requested_school_name
+    return unless school_change_pending?
+
+    requested_school&.name || self_reported_school
+  end
+
+  # A blank School_Change_Requested__c only means "closed" on a Contact read
+  # after the push wrote this request to it.
+  def school_change_sent?(before:)
+    school_change_pushed_at.present? && school_change_pushed_at < before
+  end
+
+  # The School behind self_reported_school, which `school` is not while a
+  # change is waiting for review.
+  def self_reported_school_record
+    school_change_pending? ? requested_school : school
+  end
+
+  def clear_school_change_request
+    self.school_change_requested_at = nil
+    self.requested_school = nil
+    self.school_change_pushed_at = nil
   end
 
   def most_accurate_school_name
@@ -389,6 +433,7 @@ class User < ApplicationRecord
 
     attrs = { faculty_status: to }
     attrs[:is_educator_pending_cs_verification] = false if FacultyStatusLadder::RANK[to] == FacultyStatusLadder::TERMINAL_RANK
+    self.faculty_status_source = source
     update!(attrs)
     SecurityLog.create!(user: self, event_type: :faculty_status_advanced, event_data: data)
     true
@@ -568,4 +613,23 @@ class User < ApplicationRecord
     end
   end
 
+  # A rollback doesn't clear the pending change: an inner savepoint can roll
+  # back while an earlier status change still commits, so the commit reads the
+  # committed status back and sends only a real change.
+  def record_faculty_status_change
+    @faculty_status_change ||= { from: faculty_status_before_last_save, sources: {} }
+    @faculty_status_change[:sources][faculty_status] = faculty_status_source&.to_s
+    self.faculty_status_source = nil
+  end
+
+  def send_faculty_status_changed_event
+    change, @faculty_status_change = @faculty_status_change, nil
+    return if change.nil?
+
+    committed = User.where(id: id).pick(:faculty_status)
+    return if committed.nil? || committed == change[:from]
+
+    OXPosthog.log(self, 'educator_faculty_status_changed',
+                  from: change[:from], to: committed, source: change[:sources][committed])
+  end
 end

@@ -50,6 +50,28 @@ describe UpdateSchoolSalesforceInfo, type: :routine do
       expect_school_attributes_match school.reload, changed_school
     end
 
+    it 'caches the Assignable integration flags' do
+      integrated_school = school.dup.tap { |s| s.assign_attributes(assignable_integrated: true) }
+      stub_schools integrated_school
+
+      described_class.call
+
+      expect(school.reload).to have_attributes(
+        assignable_integrated: true, assignable_integration_possible: false
+      )
+
+      possible_school = school.dup.tap do |s|
+        s.assign_attributes(assignable_integrated: false, assignable_integration_possible: true)
+      end
+      stub_schools possible_school
+
+      described_class.call
+
+      expect(school.reload).to have_attributes(
+        assignable_integrated: false, assignable_integration_possible: true
+      )
+    end
+
     it 'does not update existing Schools if the Salesforce data did not change' do
       unchanged_school = school.dup
 
@@ -67,6 +89,18 @@ describe UpdateSchoolSalesforceInfo, type: :routine do
     let!(:stale_user) { User.find_by(school_id: deleted_school_with_users.id) }
 
     before do school.save! end
+
+    it 'repoints requested schools to the merge winner' do
+      requester = FactoryBot.create :user, requested_school: deleted_school_with_users
+      stub_schools school
+      allow_any_instance_of(described_class).to(
+        receive(:merge_winner_salesforce_id).and_return(school.salesforce_id)
+      )
+
+      described_class.call
+
+      expect(requester.reload.requested_school_id).to eq school.id
+    end
 
     it 'repoints users to the merge winner and deletes the stale school' do
       stub_schools school
@@ -93,6 +127,38 @@ describe UpdateSchoolSalesforceInfo, type: :routine do
 
       expect(stale_user.reload.school_id).to be_nil
       expect { deleted_school_with_users.reload }.to raise_error(ActiveRecord::RecordNotFound)
+    end
+
+    context 'when only a pending request points at the missing school' do
+      let(:requested_only) { FactoryBot.create :school }
+      let!(:requester) do
+        FactoryBot.create :user, requested_school: requested_only,
+                                 school_change_requested_at: Time.current.floor(6)
+      end
+
+      before { stub_schools school }
+
+      it 'moves the request to the merge winner and deletes the school' do
+        allow_any_instance_of(described_class).to(
+          receive(:merge_winner_salesforce_id).with(requested_only.salesforce_id)
+            .and_return(school.salesforce_id)
+        )
+
+        described_class.call
+
+        expect(requester.reload.requested_school_id).to eq school.id
+        expect { requested_only.reload }.to raise_error(ActiveRecord::RecordNotFound)
+      end
+
+      it 'clears the request, keeps the typed name, and deletes the school when there is no winner' do
+        requester.update!(self_reported_school: 'Typed School')
+
+        described_class.call
+
+        expect(requester.reload.requested_school_id).to be_nil
+        expect(requester.self_reported_school).to eq 'Typed School'
+        expect { requested_only.reload }.to raise_error(ActiveRecord::RecordNotFound)
+      end
     end
 
     it 'skips reconciliation when the school turns out to still exist in Salesforce' do

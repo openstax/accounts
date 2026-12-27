@@ -92,7 +92,10 @@ describe EmailAddress, type: :model do
     [
       ["zero-width space", "jo\u200Bhn@gmail.com"],
       ["soft hyphen", "john\u00ADsmith@gmail.com"],
-      ["tab", "jo\thn@gmail.com"]
+      ["tab", "jo\thn@gmail.com"],
+      ["right-to-left mark", "john@gmail.com\u200F"],
+      ["trailing bidi marks", "john@gmail.com\u202C\u200F"],
+      ["left-to-right isolate", "\u2066john@gmail.com"]
     ].each do |name, value|
       it "rejects a #{name}" do
         expect(email_for(value).errors[:value]).to include(message)
@@ -101,6 +104,31 @@ describe EmailAddress, type: :model do
 
     it 'accepts a plain address' do
       expect(email_for('john@gmail.com').errors[:value]).to be_empty
+    end
+  end
+
+  describe 'an address saved before a rule existed' do
+    let(:email) { FactoryBot.create(:email_address, value: 'john@gmail.com') }
+
+    before do
+      email.update_column(:value, "john@gmail.com\u200F")
+    end
+
+    # The domain is not whitelisted, so the strategy double would raise if the
+    # MX check ran.
+    it 'still saves when another field changes' do
+      email.reload.verified = true
+
+      expect(email.save).to be(true)
+    end
+
+    it 'is checked again when the address itself changes' do
+      email.reload.value = "jo\u200Bhn@gmail.com"
+
+      expect(email.save).to be(false)
+      expect(email.errors[:value]).to include(
+        'An email address should not contain invisible or control characters'
+      )
     end
   end
 
