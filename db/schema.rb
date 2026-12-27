@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema.define(version: 2026_12_23_000001) do
+ActiveRecord::Schema.define(version: 2026_12_27_000001) do
 
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
@@ -484,6 +484,7 @@ ActiveRecord::Schema.define(version: 2026_12_23_000001) do
     t.index ["id"], name: "index_users_linked_students_missing_signup_push", where: "((role = 1) AND (salesforce_student_id IS NOT NULL) AND (salesforce_student_signup_pushed_at IS NULL))"
     t.index ["id"], name: "index_users_unlinked_students_with_school", where: "((role = 1) AND (school_id IS NOT NULL) AND (salesforce_student_pushed_at IS NULL))"
     t.index ["login_token"], name: "index_users_on_login_token", unique: true
+    t.index ["requested_school_id"], name: "index_users_on_requested_school_id", where: "(requested_school_id IS NOT NULL)"
     t.index ["role"], name: "index_users_on_role"
     t.index ["salesforce_contact_id"], name: "index_users_on_salesforce_contact_id"
     t.index ["salesforce_contact_last_seen_pushed_at", "last_seen_at"], name: "index_users_with_contact_by_last_seen", where: "(salesforce_contact_id IS NOT NULL)"
