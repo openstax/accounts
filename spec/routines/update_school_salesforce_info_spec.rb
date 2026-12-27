@@ -90,6 +90,18 @@ describe UpdateSchoolSalesforceInfo, type: :routine do
 
     before do school.save! end
 
+    it 'repoints requested schools to the merge winner' do
+      requester = FactoryBot.create :user, requested_school: deleted_school_with_users
+      stub_schools school
+      allow_any_instance_of(described_class).to(
+        receive(:merge_winner_salesforce_id).and_return(school.salesforce_id)
+      )
+
+      described_class.call
+
+      expect(requester.reload.requested_school_id).to eq school.id
+    end
+
     it 'repoints users to the merge winner and deletes the stale school' do
       stub_schools school
       allow_any_instance_of(described_class).to(
@@ -115,6 +127,38 @@ describe UpdateSchoolSalesforceInfo, type: :routine do
 
       expect(stale_user.reload.school_id).to be_nil
       expect { deleted_school_with_users.reload }.to raise_error(ActiveRecord::RecordNotFound)
+    end
+
+    context 'when only a pending request points at the missing school' do
+      let(:requested_only) { FactoryBot.create :school }
+      let!(:requester) do
+        FactoryBot.create :user, requested_school: requested_only,
+                                 school_change_requested_at: Time.current.floor(6)
+      end
+
+      before { stub_schools school }
+
+      it 'moves the request to the merge winner and deletes the school' do
+        allow_any_instance_of(described_class).to(
+          receive(:merge_winner_salesforce_id).with(requested_only.salesforce_id)
+            .and_return(school.salesforce_id)
+        )
+
+        described_class.call
+
+        expect(requester.reload.requested_school_id).to eq school.id
+        expect { requested_only.reload }.to raise_error(ActiveRecord::RecordNotFound)
+      end
+
+      it 'clears the request, keeps the typed name, and deletes the school when there is no winner' do
+        requester.update!(self_reported_school: 'Typed School')
+
+        described_class.call
+
+        expect(requester.reload.requested_school_id).to be_nil
+        expect(requester.self_reported_school).to eq 'Typed School'
+        expect { requested_only.reload }.to raise_error(ActiveRecord::RecordNotFound)
+      end
     end
 
     it 'skips reconciliation when the school turns out to still exist in Salesforce' do
