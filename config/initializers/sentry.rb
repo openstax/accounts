@@ -9,8 +9,9 @@ Sentry.init do |config|
 
   config.breadcrumbs_logger = %i[sentry_logger active_support_logger http_logger]
 
-  # Send request data to Sentry, minus the credentials in it
-  config.send_default_pii = true
+  # Leave out request bodies, cookies, query strings and IP addresses. This also keeps
+  # the bodies of our own API calls, which can hold credentials, out of breadcrumbs.
+  config.send_default_pii = false
   config.before_send = SentryEventScrubber.method(:call)
 
   # Don't send transaction data to Sentry

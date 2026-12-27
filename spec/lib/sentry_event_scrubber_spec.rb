@@ -24,10 +24,6 @@ RSpec.describe SentryEventScrubber, type: :lib do
     client.transport.events.last.to_hash
   end
 
-  def sent_json(body)
-    sent_event('/api/users', method: 'POST', input: body, 'CONTENT_TYPE' => 'application/json')
-  end
-
   def breadcrumb(data)
     scope.add_breadcrumb(Sentry::Breadcrumb.new(category: 'test', data: data))
     sent_event.dig(:breadcrumbs, :values).last[:data].deep_symbolize_keys
@@ -45,45 +41,24 @@ RSpec.describe SentryEventScrubber, type: :lib do
     expect(event.dig(:request, :headers)).to include('User-Agent' => 'Chrome')
   end
 
-  it 'masks credentials in a submitted form and keeps the other fields' do
-    params = {
-      login_form: { email: 'ada@example.org', password: 'hunter2' },
-      confirm: { pin: '123456' },
-      user: { school_state: 'Texas' }
-    }
-    event = sent_event('/i/login', method: 'POST', params: params)
+  it 'sends no form, JSON body, query string or IP address' do
+    form = sent_event('/i/login?token=reset-me', method: 'POST', params: { login_form: { password: 'hunter2' } },
+                                                 'REMOTE_ADDR' => '203.0.113.9')
+    json = sent_event('/api/users', method: 'POST', input: '{"password":"hunter2"}',
+                                    'CONTENT_TYPE' => 'application/json')
 
-    expect(event.dig(:request, :data)).to eq(
-      'login_form' => { 'email' => 'ada@example.org', 'password' => '[Filtered]' },
-      'confirm' => { 'pin' => '[Filtered]' },
-      'user' => { 'school_state' => 'Texas' }
-    )
+    expect(form[:request].to_json).not_to match(/hunter2|reset-me|203\.0\.113/)
+    expect(json[:request].to_json).not_to match(/hunter2/)
+    expect(form.dig(:request, :url)).to eq 'https://accounts.openstax.org/i/login'
   end
 
-  it 'masks credentials in a JSON body' do
-    event = sent_json({ username: 'ada', client_secret: 'shh', users: [{ password: 'pw' }] }.to_json)
-
-    expect(JSON.parse(event.dig(:request, :data))).to eq(
-      'username' => 'ada',
-      'client_secret' => '[Filtered]',
-      'users' => [{ 'password' => '[Filtered]' }]
-    )
-  end
-
-  it 'masks a whole body it cannot parse' do
-    event = sent_json('{"password":"hunter2')
-
-    expect(event.dig(:request, :data)).to eq '[Filtered]'
-  end
-
-  it 'masks credentials in the query string, the referring page and an emailed link' do
+  it 'masks credentials in the referring page and an emailed link' do
     event = sent_event(
-      '/i/verify_email_by_code/email-code?token=reset-me&sp%5Bsignature%5D=signed&return_to=%2Fhome',
+      '/i/verify_email_by_code/email-code',
       'HTTP_REFERER' => 'https://accounts.openstax.org/i/change_password?token=reset-me&a=1'
     )
 
-    expect(event[:request].to_json).not_to match(/email-code|reset-me|signed/)
-    expect(event.dig(:request, :query_string)).to end_with('&return_to=%2Fhome')
+    expect(event[:request].to_json).not_to match(/email-code|reset-me/)
     expect(event.dig(:request, :headers, 'Referer')).to end_with('?token=[Filtered]&a=1')
   end
 
@@ -92,8 +67,31 @@ RSpec.describe SentryEventScrubber, type: :lib do
       .to eq(path: '/oauth/authorize?code=[Filtered]&client_id=7', params: { pin: '[Filtered]' })
     expect(breadcrumb(location: 'https://tutor.example.org/callback#access_token=abc&x=1'))
       .to eq(location: 'https://tutor.example.org/callback#access_token=[Filtered]&x=1')
-    expect(breadcrumb(url: 'https://graph.facebook.com/me', query: 'access_token=abc&fields=name'))
-      .to eq(url: 'https://graph.facebook.com/me', query: 'access_token=[Filtered]&fields=name')
+  end
+
+  it 'leaves the body and query of our own HTTP calls out of breadcrumbs' do
+    data = { url: 'https://example.my.salesforce.com/services/oauth2/token', method: 'POST',
+             query: 'access_token=abc', body: 'grant_type=client_credentials&client_secret=shh' }
+
+    expect(breadcrumb(data)).to eq(data.slice(:url, :method))
+  end
+
+  it 'does not have the SDK record the body of our own HTTP calls' do
+    expect(config.send_default_pii).to eq false
+  end
+
+  {
+    'Started GET "/i/verify_email_by_code/email-code" for 203.0.113.9' =>
+      'Started GET "/i/verify_email_by_code/[Filtered]" for 203.0.113.9',
+    'Redirected to https://app.example.org/callback?code=abc&x=1' =>
+      'Redirected to https://app.example.org/callback?code=[Filtered]&x=1',
+    'Completed 200 OK in 12ms' => 'Completed 200 OK in 12ms'
+  }.each do |line, scrubbed|
+    it "sends the log line #{scrubbed.inspect}" do
+      scope.add_breadcrumb(Sentry::Breadcrumb.new(category: 'logger', message: line))
+
+      expect(sent_event.dig(:breadcrumbs, :values).last[:message]).to eq scrubbed
+    end
   end
 
   it 'still reports the error, without request data, when scrubbing fails' do

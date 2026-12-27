@@ -82,18 +82,11 @@ module Newflow
             security_log(:sign_in_failed, reason: "mismatched authentication")
             redirect_to(error_path(is_external, code), alert: I18n.t(:"controllers.sessions.mismatched_authentication"))
           else
-            oauth = request.env['omniauth.auth']
-            errors = @handler_result.errors.inspect
-            last_exception = $!.inspect
-            exception_backtrace = $@.inspect
-
-            error_message = "[SocialAuthController#oauth_callback] IllegalState on failure: " +
-                            "OAuth data: #{oauth}; error code: #{code}; " +
-                            "handler errors: #{errors}; last exception: #{last_exception}; " +
-                            "exception backtrace: #{exception_backtrace}"
-
-            # Send the error to Sentry
-            Sentry.capture_message(error_message)
+            # Never the omniauth.auth hash: it holds the person's access and refresh tokens.
+            Sentry.capture_message(
+              '[SocialAuthController#oauth_callback] unexpected failure',
+              extra: { provider: params[:provider], error_codes: @handler_result.errors.map(&:code) }
+            )
             redirect_to(newflow_login_path, alert: I18n.t(:"controllers.sessions.trouble_with_provider", default: "We had trouble signing you in with your social account. Please try again."))
           end
         }
