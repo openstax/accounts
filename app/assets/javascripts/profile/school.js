@@ -71,6 +71,7 @@
         success: function(response) {
           $(this).find('.text-content')
             .text(response.self_reported_school || OX.Profile.School.blankPrompt);
+          $('#school-change-notice').text(response.school_change_notice || '');
         }
       });
     }

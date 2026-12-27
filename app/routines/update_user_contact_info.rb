@@ -58,6 +58,7 @@ class UpdateUserContactInfo
 
     loop do
       totals[:pages] += 1
+      @fetched_at = Time.current
       contacts = salesforce_contact_batch(since: since, after_id: after_id)
       process_contacts(contacts).each do |key, value|
         totals[key] += value
@@ -92,7 +93,10 @@ class UpdateUserContactInfo
 
   def contact_batch_query(since:, after_id: nil)
     query = OpenStax::Salesforce::Remote::Contact
-            .select(:id, :email, :faculty_verified, :school_type, :adoption_status, :accounts_uuid)
+            .select(
+              :id, :email, :faculty_verified, :school_type, :adoption_status, :accounts_uuid,
+              :school_change_requested
+            )
             .where('Accounts_UUID__c != null')
             .where("LastModifiedDate >= #{since.utc.iso8601}")
     query = query.where('Id > ?', after_id) if after_id.present?
@@ -126,12 +130,16 @@ class UpdateUserContactInfo
     ).index_by(&:salesforce_id)
   end
 
+  # The user was loaded before this transaction, so the lock reloads it: a
+  # profile edit made in between is seen, not overwritten by a stale copy.
+  #
   # An unknown faculty_verified value or a save! validation failure is
   # isolated to this one user/Contact pair; anything else propagates and
   # fails the run.
   def process_user(user, sf_contact, schools_by_salesforce_id, counts)
     # SecurityLog rows are written before save!, so a skipped user must roll them back too.
     result = ActiveRecord::Base.transaction(requires_new: true) do
+      user.lock!
       update_user_from_contact(user, sf_contact, schools_by_salesforce_id)
     end
     counts[:updated] += 1 if result[:updated]
@@ -211,11 +219,34 @@ class UpdateUserContactInfo
     user.school_type = map_school_type(sf_contact.school_type)
     user.school_location = map_school_location(sf_school&.school_location)
     apply_adoption_fields!(user, sf_contact, sf_school)
+    close_school_change_request!(user, sf_school) if review_closed?(user, sf_contact)
 
     return true if missing_cached_school?(user, school, sf_school)
 
     user.school = school
+    if user.school_id_changed? || requested_school_applied?(user)
+      close_school_change_request!(user, sf_school)
+    end
     false
+  end
+
+  # Salesforce clears School_Change_Requested__c on approval and on decline.
+  def review_closed?(user, sf_contact)
+    user.school_change_pending? && sf_contact.school_change_requested.blank? &&
+      user.school_change_sent?(before: @fetched_at)
+  end
+
+  # The profile goes back to naming the school on the Contact.
+  def close_school_change_request!(user, sf_school)
+    return unless user.school_change_pending?
+
+    name = sf_school&.name
+    user.self_reported_school = name if name.present? && name != School::PLACEHOLDER_NAME
+    user.clear_school_change_request
+  end
+
+  def requested_school_applied?(user)
+    user.school.present? && user.requested_school_id == user.school_id
   end
 
   def missing_cached_school?(user, school, sf_school)

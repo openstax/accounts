@@ -69,24 +69,46 @@ class PushUserSchoolToSalesforce
   # Whether the person is verified at the school they now claim is Customer
   # Experience's call, so their answer is recorded for review rather than
   # applied to the Contact's AccountId.
-  def set_contact_school(user)
-    contact = OpenStax::Salesforce::Remote::Contact.find(user.salesforce_contact_id)
-    return true if contact.nil?
-
-    contact.self_reported_school = reported_school_with_account_id(user)
-    contact.save!
+  def set_contact_school(user, contact_id = user.salesforce_contact_id)
+    User.transaction do
+      write_contact_school(User.lock.find(user.id), contact_id)
+    end
   rescue StandardError => e
     report(user, 'contact school update failed', e)
     false
+  end
+
+  # Workers can run two jobs for one user at once. Reading the answer under the
+  # row lock makes the second job send what the first one just wrote and
+  # stamped, instead of overwriting the Contact with an older copy. The id is
+  # passed in because a converted Lead's Contact id may not have saved.
+  def write_contact_school(user, contact_id)
+    contact = OpenStax::Salesforce::Remote::Contact.find(contact_id)
+    return true if contact.nil?
+
+    contact.self_reported_school = reported_school_with_account_id(user)
+    return false unless contact.save!
+
+    record_push(user)
+    true
+  end
+
+  # Matching on the request time keeps a profile edit made outside the lock
+  # from being marked as sent.
+  def record_push(user)
+    return if user.school_change_requested_at.blank?
+
+    User.where(id: user.id, school_change_requested_at: user.school_change_requested_at)
+        .update_all(school_change_pushed_at: Time.current)
   end
 
   # The trailing id is what makes a drift report possible: its absence marks a
   # name Accounts could not resolve to an Account. Signup links the placeholder
   # School to users it couldn't match, so its id has to read as no match too.
   def reported_school_with_account_id(user)
-    school = user.school
+    school = user.self_reported_school_record
     sf_school_id = school.salesforce_id if school && school.name != FALLBACK_SCHOOL_NAME
-    return user.self_reported_school if sf_school_id.blank?
+    return user.self_reported_school if sf_school_id.blank? || user.self_reported_school.blank?
 
     "#{user.self_reported_school} (#{sf_school_id})"
   end

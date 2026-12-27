@@ -33,9 +33,11 @@ class UpdateSchoolSalesforceInfo
     succeeded = false
     log('Starting UpdateSchoolSalesforceInfo')
 
-    # Check if any Schools that have 0 users have been deleted from Salesforce and remove them
+    # Check if any Schools that have 0 users have been deleted from Salesforce and remove them.
+    # A school only a pending request points at is left for reconcile_schools_with_users.
     School.where(
-      'NOT EXISTS (SELECT * FROM "users" WHERE "users"."school_id" = "schools"."id")'
+      'NOT EXISTS (SELECT * FROM "users" WHERE "users"."school_id" = "schools"."id" ' \
+      'OR "users"."requested_school_id" = "schools"."id")'
     ).find_in_batches(batch_size: BATCH_SIZE) do |schools|
       salesforce_ids = schools.map(&:salesforce_id)
 
@@ -102,10 +104,12 @@ class UpdateSchoolSalesforceInfo
   # salesforce_id forever once users reference it, and lead saves for those
   # users fail with INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY. Repoint
   # users to the merge winner while Salesforce still remembers it, otherwise
-  # detach them so the 'Find Me A Home' fallback applies at lead time.
+  # detach them so the 'Find Me A Home' fallback applies at lead time. Pending
+  # school change requests are repointed or cleared the same way.
   def reconcile_schools_with_users
     School.where(
-      'EXISTS (SELECT * FROM "users" WHERE "users"."school_id" = "schools"."id")'
+      'EXISTS (SELECT * FROM "users" WHERE "users"."school_id" = "schools"."id" ' \
+      'OR "users"."requested_school_id" = "schools"."id")'
     ).find_in_batches(batch_size: BATCH_SIZE) do |schools|
       salesforce_ids = schools.map(&:salesforce_id)
 
@@ -147,6 +151,7 @@ class UpdateSchoolSalesforceInfo
 
     if winner
       users_moved = User.where(school_id: school.id).update_all(school_id: winner.id)
+      User.where(requested_school_id: school.id).update_all(requested_school_id: winner.id)
       school.delete
       log("Moved #{users_moved} users from merged school #{school.salesforce_id} to #{winner.salesforce_id}")
     elsif winner_salesforce_id
@@ -155,6 +160,7 @@ class UpdateSchoolSalesforceInfo
       log("Merge winner #{winner_salesforce_id} for school #{school.salesforce_id} is not cached locally yet", :warn)
     else
       users_detached = User.where(school_id: school.id).update_all(school_id: nil)
+      User.where(requested_school_id: school.id).update_all(requested_school_id: nil)
       school.delete
       Sentry.capture_message(
         '[UpdateSchoolSalesforceInfo] school missing from Salesforce with no merge winner; detached its users',
