@@ -771,6 +771,12 @@ span.account-term-books__title {
   color: var(--os-text-helper);
 }
 
+.account-check-in__school-notice {
+  margin: 8px 0 0;
+  color: var(--os-text);
+  @include set-font(body-regular);
+}
+
 .account-check-in__link {
   @include os-text-action;
 }

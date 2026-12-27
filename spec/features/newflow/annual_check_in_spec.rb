@@ -74,6 +74,31 @@ feature 'annual instructor check-in', js: true do
     expect(user.reload.check_in_dismissed_at).to be_present
   end
 
+  scenario 'an instructor whose school change is under review sees why the card shows the old school' do
+    current = FactoryBot.create(:school, name: 'Houston City College')
+    requested = FactoryBot.create(:school, name: 'Rice University')
+    user.update!(school: current, self_reported_school: requested.name, requested_school: requested)
+    newflow_log_in_user('instructor@openstax.org', 'password')
+    wait_for_successful_log_in
+
+    visit(account_overview_path)
+    within('#annual-check-in') do
+      expect(page).to have_content('Houston City College')
+      expect(page).to have_no_content("We're reviewing")
+    end
+
+    user.update!(school_change_requested_at: Time.current)
+    visit(account_overview_path)
+    within('#annual-check-in') do
+      expect(page).to have_content(
+        "We're reviewing your change to Rice University. " \
+        'Until we finish, the school on file for you is Houston City College.'
+      )
+    end
+    screenshot!
+    page.save_screenshot(ENV['CARD_SHOT']) if ENV['CARD_SHOT']
+  end
+
   scenario 'the old check-in URL lands on the overview card' do
     newflow_log_in_user('instructor@openstax.org', 'password')
     wait_for_successful_log_in

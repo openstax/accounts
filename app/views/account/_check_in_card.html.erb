@@ -71,6 +71,9 @@
       &middot;
       <%= link_to t('annual_check_in.change'), account_profile_path, class: 'account-check-in__link' %>
     </p>
+    <% if (notice = school_change_notice(current_user)) %>
+      <p class="account-check-in__school-notice"><%= notice %></p>
+    <% end %>
 
     <div class="account-check-in__actions">
       <button type="submit" class="account-check-in__button account-check-in__button--primary">
