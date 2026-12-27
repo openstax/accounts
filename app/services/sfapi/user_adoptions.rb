@@ -72,6 +72,7 @@ module Sfapi
     # The payload hash, an empty one when there is nothing to ask for, or nil when sfapi failed.
     def payload_for_user
       return { 'adoptions' => [] } if skip?
+      return SampleAdoptions.payload if SampleAdoptions.enabled?
 
       cached = Rails.cache.read(cache_key)
       return cached if cached
