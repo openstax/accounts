@@ -4,6 +4,11 @@ class UpdateSchoolSalesforceInfo
   SALESFORCE_ID_REGEX = /\A[a-zA-Z0-9]{15}([a-zA-Z0-9]{3})?\z/
   MAX_MERGE_CHAIN_DEPTH = 10
 
+  # Two subqueries, because an OR inside one makes Postgres scan all of users for each school.
+  HAS_USERS = 'EXISTS (SELECT 1 FROM "users" WHERE "users"."school_id" = "schools"."id")'.freeze
+  HAS_PENDING_REQUESTS =
+    'EXISTS (SELECT 1 FROM "users" WHERE "users"."requested_school_id" = "schools"."id")'.freeze
+
   SF_TO_DB_CACHE_COLUMNS_MAP = {
     id: :salesforce_id,
     name: :name,
@@ -24,6 +29,28 @@ class UpdateSchoolSalesforceInfo
     new.call
   end
 
+  # Caches Accounts the half-hourly sweep hasn't reached yet.
+  def self.cache_schools(sf_schools)
+    import_schools(sf_schools.map { |sf_school| assign_cached_columns(School.new, sf_school) })
+  end
+
+  def self.assign_cached_columns(school, sf_school)
+    SF_TO_DB_CACHE_COLUMNS_MAP.each do |sf_column, db_column|
+      school.public_send "#{db_column}=", sf_school.public_send(sf_column)
+    end
+    school
+  end
+
+  def self.import_schools(schools)
+    return if schools.empty?
+
+    School.import(
+      schools, validate: false, on_duplicate_key_update: {
+        conflict_target: [ :salesforce_id ], columns: SF_TO_DB_CACHE_COLUMNS_MAP.values
+      }
+    )
+  end
+
   def log(message, level = :info)
     Rails.logger.tagged(self.class.name) { Rails.logger.public_send level, message }
   end
@@ -33,10 +60,9 @@ class UpdateSchoolSalesforceInfo
     succeeded = false
     log('Starting UpdateSchoolSalesforceInfo')
 
-    # Check if any Schools that have 0 users have been deleted from Salesforce and remove them
-    School.where(
-      'NOT EXISTS (SELECT * FROM "users" WHERE "users"."school_id" = "schools"."id")'
-    ).find_in_batches(batch_size: BATCH_SIZE) do |schools|
+    # Check if any Schools that have 0 users have been deleted from Salesforce and remove them.
+    # A school only a pending request points at is left for reconcile_schools_with_users.
+    School.where("NOT #{HAS_USERS} AND NOT #{HAS_PENDING_REQUESTS}").find_in_batches(batch_size: BATCH_SIZE) do |schools|
       salesforce_ids = schools.map(&:salesforce_id)
 
       existing_salesforce_ids = OpenStax::Salesforce::Remote::School.select(:id).where(
@@ -68,18 +94,12 @@ class UpdateSchoolSalesforceInfo
           schools_updated += 1 if school.nil?
           school = School.new(salesforce_id: sf_school.id) if school.nil?
 
-          SF_TO_DB_CACHE_COLUMNS_MAP.each do |sf_column, db_column|
-            school.public_send "#{db_column}=", sf_school.public_send(sf_column)
-          end
+          self.class.assign_cached_columns(school, sf_school)
 
           school.changed? ? school : nil
         end.compact
 
-        School.import(
-          schools, validate: false, on_duplicate_key_update: {
-            conflict_target: [ :salesforce_id ], columns: SF_TO_DB_CACHE_COLUMNS_MAP.values
-          }
-        ) unless schools.empty?
+        self.class.import_schools(schools)
       rescue StandardError => se
         Sentry.capture_exception se
       end
@@ -102,11 +122,10 @@ class UpdateSchoolSalesforceInfo
   # salesforce_id forever once users reference it, and lead saves for those
   # users fail with INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY. Repoint
   # users to the merge winner while Salesforce still remembers it, otherwise
-  # detach them so the 'Find Me A Home' fallback applies at lead time.
+  # detach them so the 'Find Me A Home' fallback applies at lead time. Pending
+  # school change requests are repointed or cleared the same way.
   def reconcile_schools_with_users
-    School.where(
-      'EXISTS (SELECT * FROM "users" WHERE "users"."school_id" = "schools"."id")'
-    ).find_in_batches(batch_size: BATCH_SIZE) do |schools|
+    School.where("#{HAS_USERS} OR #{HAS_PENDING_REQUESTS}").find_in_batches(batch_size: BATCH_SIZE) do |schools|
       salesforce_ids = schools.map(&:salesforce_id)
 
       existing_salesforce_ids = OpenStax::Salesforce::Remote::School.select(:id).where(
@@ -147,6 +166,7 @@ class UpdateSchoolSalesforceInfo
 
     if winner
       users_moved = User.where(school_id: school.id).update_all(school_id: winner.id)
+      User.where(requested_school_id: school.id).update_all(requested_school_id: winner.id)
       school.delete
       log("Moved #{users_moved} users from merged school #{school.salesforce_id} to #{winner.salesforce_id}")
     elsif winner_salesforce_id
@@ -155,6 +175,7 @@ class UpdateSchoolSalesforceInfo
       log("Merge winner #{winner_salesforce_id} for school #{school.salesforce_id} is not cached locally yet", :warn)
     else
       users_detached = User.where(school_id: school.id).update_all(school_id: nil)
+      User.where(requested_school_id: school.id).update_all(requested_school_id: nil)
       school.delete
       Sentry.capture_message(
         '[UpdateSchoolSalesforceInfo] school missing from Salesforce with no merge winner; detached its users',
