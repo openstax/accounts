@@ -35,9 +35,11 @@ class JsonAndStringParameterFilter
   def run(param_key, param_value)
     json_data = JSON.parse(param_key) rescue nil
 
-    if json_data
-      filter_data_by_key(json_data, @json_key_regexp)
-      filter_data_by_value(json_data, @value_filters)
+    if json_data.is_a?(Hash) || json_data.is_a?(Array)
+      Array.wrap(json_data).grep(Hash).each do |data|
+        filter_data_by_key(data, @json_key_regexp)
+        filter_data_by_value(data, @value_filters)
+      end
       param_key.gsub!(/^.*$/, json_data.to_json)
       # no need to do anything with param_value as it's nil
     elsif param_value.is_a?(String)

@@ -29,6 +29,28 @@ class UpdateSchoolSalesforceInfo
     new.call
   end
 
+  # Caches Accounts the half-hourly sweep hasn't reached yet.
+  def self.cache_schools(sf_schools)
+    import_schools(sf_schools.map { |sf_school| assign_cached_columns(School.new, sf_school) })
+  end
+
+  def self.assign_cached_columns(school, sf_school)
+    SF_TO_DB_CACHE_COLUMNS_MAP.each do |sf_column, db_column|
+      school.public_send "#{db_column}=", sf_school.public_send(sf_column)
+    end
+    school
+  end
+
+  def self.import_schools(schools)
+    return if schools.empty?
+
+    School.import(
+      schools, validate: false, on_duplicate_key_update: {
+        conflict_target: [ :salesforce_id ], columns: SF_TO_DB_CACHE_COLUMNS_MAP.values
+      }
+    )
+  end
+
   def log(message, level = :info)
     Rails.logger.tagged(self.class.name) { Rails.logger.public_send level, message }
   end
@@ -72,18 +94,12 @@ class UpdateSchoolSalesforceInfo
           schools_updated += 1 if school.nil?
           school = School.new(salesforce_id: sf_school.id) if school.nil?
 
-          SF_TO_DB_CACHE_COLUMNS_MAP.each do |sf_column, db_column|
-            school.public_send "#{db_column}=", sf_school.public_send(sf_column)
-          end
+          self.class.assign_cached_columns(school, sf_school)
 
           school.changed? ? school : nil
         end.compact
 
-        School.import(
-          schools, validate: false, on_duplicate_key_update: {
-            conflict_target: [ :salesforce_id ], columns: SF_TO_DB_CACHE_COLUMNS_MAP.values
-          }
-        ) unless schools.empty?
+        self.class.import_schools(schools)
       rescue StandardError => se
         Sentry.capture_exception se
       end

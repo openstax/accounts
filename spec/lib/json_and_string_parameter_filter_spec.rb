@@ -70,6 +70,18 @@ describe JsonAndStringParameterFilter do
     })
   end
 
+  it 'accepts keys that parse as JSON but are not objects' do
+    params = { '0' => 'admin@example.com', '-1' => nil, '1' => { 'password' => 'Pa$$word' } }
+
+    expect(do_filter(params)).to eq(
+      '0' => '[FILTERED]', '-1' => nil, '1' => { 'password' => '[FILTERED]' }
+    )
+  end
+
+  it 'filters objects inside a json array' do
+    expect(do_filter('[{"password":"secret"}]' => nil)).to eq('[{"password":"[FILTERED]"}]' => nil)
+  end
+
   it 'filters by value' do
     filtered_params = do_filter(params_3)
 

@@ -286,7 +286,7 @@ describe PushUserSchoolToSalesforce, type: :routine do
       expect(lead).to receive(:account_id=).with('001SCHOOL0003')
       expect(lead).to receive(:school_id=).with('001SCHOOL0003')
       allow(lead).to receive(:state=)
-      allow(lead).to receive(:state_code=)
+      allow(lead).to receive(:country)
       expect(lead).to receive(:save!).and_return(true)
 
       expect { described_class.call(user: instructor) }
@@ -308,7 +308,7 @@ describe PushUserSchoolToSalesforce, type: :routine do
       expect(lead).to receive(:account_id=).with('SF_SCHOOL_HOME')
       expect(lead).to receive(:school_id=).with('SF_SCHOOL_HOME')
       allow(lead).to receive(:state=)
-      allow(lead).to receive(:state_code=)
+      allow(lead).to receive(:country)
       expect(lead).to receive(:save!).and_return(true)
 
       described_class.call(user: instructor)
@@ -340,11 +340,34 @@ describe PushUserSchoolToSalesforce, type: :routine do
       allow(lead).to receive(:account_id=)
       allow(lead).to receive(:school_id=)
       allow(lead).to receive(:state=)
-      allow(lead).to receive(:state_code=)
+      allow(lead).to receive(:country)
       allow(lead).to receive(:save!).and_raise(StandardError, 'boom')
       expect(Sentry).to receive(:capture_message).with(/lead school update failed/)
 
       expect { described_class.call(user: instructor) }.not_to raise_error
+    end
+
+    it 'saves the school without the state when Salesforce rejects the state' do
+      instructor.school.update!(state: 'TX', country: 'United States')
+      lead = OpenStax::Salesforce::Remote::Lead.new
+      allow(lead_remote).to receive(:find).with('SF_LEAD_001').and_return(lead)
+      states = []
+      allow(lead).to receive(:save!) do
+        states << lead.state
+        if states.one?
+          raise Restforce::ErrorCode::FieldIntegrityException.new(
+            'FIELD_INTEGRITY_EXCEPTION: bad state' \
+            "\nRESPONSE: [{\"errorCode\":\"FIELD_INTEGRITY_EXCEPTION\",\"fields\":[\"State\"]}]"
+          )
+        end
+        true
+      end
+      expect(Sentry).to receive(:capture_message).once.with(/rejected the state/, level: :warning)
+
+      described_class.call(user: instructor)
+
+      expect(states).to eq(['Texas', nil])
+      expect(lead.school_id).to eq('001SCHOOL0003')
     end
 
     it 'raises for retry when the same failure happens in a delayed job' do
@@ -358,7 +381,7 @@ describe PushUserSchoolToSalesforce, type: :routine do
       allow(lead).to receive(:account_id=)
       allow(lead).to receive(:school_id=)
       allow(lead).to receive(:state=)
-      allow(lead).to receive(:state_code=)
+      allow(lead).to receive(:country)
       allow(lead).to receive(:save!).and_raise(StandardError, 'boom')
       expect(Sentry).to receive(:capture_message).with(/lead school update failed/)
 

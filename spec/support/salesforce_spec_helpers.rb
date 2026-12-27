@@ -16,9 +16,12 @@ module SalesforceSpecHelpers
     sf_school = OpenStax::Salesforce::Remote::School.new(
       id: school_id,
       name: school_name,
+      country: 'United States',
       school_location: 'Domestic',
       is_kip: false,
-      is_child_of_kip: false
+      is_child_of_kip: false,
+      assignable_integrated: false,
+      assignable_integration_possible: false
     )
     allow(contact).to receive(:school).and_return(sf_school)
     allow(contact).to receive(:school_id).and_return(school_id)

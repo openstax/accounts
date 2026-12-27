@@ -155,15 +155,30 @@ class PushUserSchoolToSalesforce
 
     lead.school = user.most_accurate_school_name
     lead.city = user.most_accurate_school_city
-    lead.country = user.most_accurate_school_country
     lead.self_reported_school = user.self_reported_school
     lead.account_id = sf_school_id
     lead.school_id = sf_school_id
-    SalesforceLeadState.assign(lead, user.most_accurate_school_state)
-    lead.save!
+    SalesforceLeadState.assign(
+      lead, state: user.most_accurate_school_state, country: user.most_accurate_school_country
+    )
+    save_lead!(lead, user)
   rescue StandardError => e
     report(user, 'lead school update failed', e)
     false
+  end
+
+  # A state Salesforce won't take would fail every retry of the job.
+  def save_lead!(lead, user)
+    lead.save!
+  rescue Restforce::ErrorCode::FieldIntegrityException => e
+    raise unless SalesforceLeadState.rejected?(e.message)
+
+    Sentry.capture_message(
+      "Salesforce rejected the state on the lead for user #{user.id}; retrying school update without it",
+      level: :warning
+    )
+    lead.state = nil
+    lead.save!
   end
 
   # Writing a converted Lead lands on a dead record, so the conversion is
