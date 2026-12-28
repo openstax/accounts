@@ -73,6 +73,35 @@ describe User, type: :model do
     expect(user.first_name).to eq "Mary-Ann"
   end
 
+  describe 'the school address sent to Salesforce' do
+    let(:user) { FactoryBot.create(:user, school: school, sheerid_reported_school: 'Bullsbrook College (Bullsbrook, WA)') }
+
+    def address
+      [user.most_accurate_school_city, user.most_accurate_school_state, user.most_accurate_school_country]
+    end
+
+    context 'with a matched school' do
+      let(:school) { FactoryBot.create(:school, city: 'Perth', state: '', country: 'Australia') }
+
+      it('is the address of the school') { expect(address).to eq(['Perth', '', 'Australia']) }
+    end
+
+    context 'with no school' do
+      let(:school) { nil }
+
+      it('leaves state and country unknown') { expect(address).to eq(['Bullsbrook', nil, nil]) }
+    end
+
+    context 'with the placeholder school' do
+      let(:school) { FactoryBot.create(:school, name: 'Find Me A Home', country: 'United Arab Emirates') }
+
+      it 'ignores it' do
+        expect(address).to eq(['Bullsbrook', nil, nil])
+        expect(user.most_accurate_school_name).to eq('Bullsbrook College')
+      end
+    end
+  end
+
   it 'allows accented and non-english characters in first and last name' do
     user = FactoryBot.create :user, last_name: "Maève"
     expect(user.last_name).to eq "Maève"

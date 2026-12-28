@@ -229,7 +229,7 @@ module Newflow
       end
 
       before do
-        user.update!(school: nil, sheerid_reported_school: 'Rice University (Houston, TX)')
+        user.update!(school: FactoryBot.create(:school, state: 'TX', country: 'United States'))
         allow(OpenStax::Salesforce::Remote::Lead).to receive(:find_by).and_return(nil)
         allow(OpenStax::Salesforce::Remote::Lead).to receive(:new).and_return(mock_lead)
         allow(mock_lead).to receive(:id).and_return('SF_LEAD_STATE')

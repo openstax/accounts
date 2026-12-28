@@ -54,13 +54,13 @@ describe 'the educator verification to lead pipeline', type: :routine do
       )
     end
 
-    it 'corrects the placeholder address and leaves the rejection alone' do
+    it 'clears the placeholder address and leaves the rejection alone' do
       existing_lead(country: 'United Arab Emirates', verification_status: 'rejected_faculty')
 
       receive_webhook('error', error_ids: ['expiredVerification'])
 
       expect(sent.length).to eq(1)
-      expect(sent.first).to include('State' => 'Indiana', 'Country' => 'United States')
+      expect(sent.first).to include('City' => 'Goshen', 'Country' => nil)
       expect(sent.first.keys).not_to include('FV_Status__c', 'StateCode')
       expect(user.faculty_status).to eq(User::REJECTED_FACULTY)
     end
