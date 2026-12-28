@@ -276,7 +276,7 @@ describe PushUserSchoolToSalesforce, type: :routine do
     before { allow(Settings::Salesforce).to receive(:push_leads_enabled) { true } }
 
     it 'writes only the school-describing fields, leaving verification_status, name, role and faculty_status untouched' do
-      lead = double('Lead', is_converted: false)
+      lead = double('Lead', is_converted: false, persisted?: true)
       allow(lead_remote).to receive(:find).with('SF_LEAD_001').and_return(lead)
 
       expect(lead).to receive(:school=).with(instructor.most_accurate_school_name)
@@ -298,7 +298,7 @@ describe PushUserSchoolToSalesforce, type: :routine do
       instructor.update!(school: nil, self_reported_school: 'Some Community College')
       allow(OpenStax::Salesforce::Remote::School).to receive(:find_by).with(name: 'Find Me A Home')
         .and_return(OpenStruct.new(id: 'SF_SCHOOL_HOME'))
-      lead = double('Lead', is_converted: false)
+      lead = double('Lead', is_converted: false, persisted?: true)
       allow(lead_remote).to receive(:find).with('SF_LEAD_001').and_return(lead)
 
       expect(lead).to receive(:school=)
@@ -331,7 +331,7 @@ describe PushUserSchoolToSalesforce, type: :routine do
     end
 
     it 'swallows a Salesforce failure when running inline' do
-      lead = double('Lead', is_converted: false)
+      lead = double('Lead', is_converted: false, persisted?: true)
       allow(lead_remote).to receive(:find).with('SF_LEAD_001').and_return(lead)
       allow(lead).to receive(:school=)
       allow(lead).to receive(:city=)
@@ -372,7 +372,7 @@ describe PushUserSchoolToSalesforce, type: :routine do
 
     it 'raises for retry when the same failure happens in a delayed job' do
       allow(Delayed::Worker).to receive(:delay_jobs).and_return(true)
-      lead = double('Lead', is_converted: false)
+      lead = double('Lead', is_converted: false, persisted?: true)
       allow(lead_remote).to receive(:find).with('SF_LEAD_001').and_return(lead)
       allow(lead).to receive(:school=)
       allow(lead).to receive(:city=)
