@@ -14,3 +14,6 @@ OpenStax::Salesforce.configure do |config|
   config.api_version  = salesforce_secrets.fetch :api_version, '51.0'
   config.login_domain = salesforce_secrets.fetch :login_domain, 'test.salesforce.com'
 end
+
+# Not mapped by the gem. SalesforceLeadState needs it to create a lead without a country.
+OpenStax::Salesforce::Remote::Lead.field :country_code, from: 'CountryCode'
