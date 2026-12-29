@@ -111,4 +111,27 @@ feature 'report a book you use modal', js: true do
     wait_for_animations
     expect(page).to have_select('books[0][name]', selected: 'Select a book')
   end
+
+  scenario 'caps students at 999, or at the larger count on file for the chosen book' do
+    stub_sfapi_adoptions(instructor, [sfapi_adoption(book: 'Biology', students: 1200)])
+    newflow_log_in_user('instructor@openstax.org', 'password')
+
+    visit(account_overview_path)
+    wait_for_animations
+    open_modal
+
+    students = find('input[name="books[0][students]"]')
+    expect(students[:max]).to eq '999'
+
+    find('select[name="books[0][name]"]').select('Biology 2e')
+    expect(students[:max]).to eq '1200'
+
+    find('select[name="books[0][name]"]').select('College Physics')
+    expect(students[:max]).to eq '999'
+
+    students.set('1000')
+    expect { click_button('Submit report') }.not_to change { AdoptionReport.count }
+    expect(page).to have_css('#reportAdoptionModal.in')
+    expect(page.evaluate_script("document.querySelector('[data-report-adoption-students]').validity.rangeOverflow")).to be true
+  end
 end

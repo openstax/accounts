@@ -49,6 +49,7 @@
             <% end %>
             <input type="number"
                    min="0"
+                   max="<%= row.students_limit %>"
                    inputmode="numeric"
                    id="check-in-<%= row.key %>-students"
                    name="rows[<%= row.key %>][students]"

@@ -302,40 +302,4 @@ RSpec.describe PushAdoptionReports do
       expect(Sentry).to have_received(:capture_message).once
     end
   end
-
-  context 'with a report held for review' do
-    let(:user) { create_user(salesforce_contact_id: '003A') }
-
-    before { stub_request(:post, url).to_return(accepted) }
-
-    it 'sends the normal report beside it and leaves the held one unpushed' do
-      normal = create_report(user, book_title: 'Biology 2e', salesforce_book_name: 'Biology', students: 40)
-      held = create_report(user, book_title: 'Physics', salesforce_book_name: 'Physics', students: 4000)
-      expect(held.review_status).to eq 'needs_review'
-
-      described_class.call(user: user)
-
-      expect(sent_body['books'].map { |book| book['name'] }).to eq ['Biology']
-      expect(normal.reload.salesforce_pushed_at).to be_present
-      expect(held.reload.salesforce_pushed_at).to be_nil
-    end
-
-    it 'sends nothing when every report is held' do
-      create_report(user, students: 4000)
-
-      described_class.call(user: user)
-
-      expect(WebMock).not_to have_requested(:post, url)
-    end
-
-    it 'sends a held report once a reviewer approves it' do
-      held = create_report(user, students: 4000)
-      held.update!(review_status: 'approved', reviewed_at: Time.current)
-
-      described_class.call(user: user)
-
-      expect(sent_body['books'].first['students']).to eq 4000
-      expect(held.reload.salesforce_pushed_at).to be_present
-    end
-  end
 end

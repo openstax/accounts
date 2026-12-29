@@ -59,11 +59,11 @@ module Account
       end
     end
 
-    # Anything that isn't a whole number >= 0 is ignored rather than failing
+    # Anything the form's own limits would refuse is ignored rather than failing
     # save! (and the whole check-in) on a hand-crafted POST.
-    def student_count(raw)
+    def student_count(raw, max:)
       count = Integer(raw.to_s.strip, 10, exception: false)
-      count if count && count >= 0
+      count if count&.between?(0, max)
     end
 
     # Returns the saved report. An existing row keeps its source: a row made in
@@ -80,7 +80,7 @@ module Account
       report.status = status
 
       if status == 'using'
-        students = student_count(answer['students'])
+        students = student_count(answer['students'], max: row.students_limit)
         report.students = students unless students.nil?
         how_using = answer['how_using'].to_s
         if AdoptionReport::HOW_USING_OPTIONS.include?(how_using)

@@ -52,6 +52,7 @@
       $row.find('select').val('');
       $row.find('input[type="number"]').val('');
       resetHowUsing($row);
+      applyStudentLimit($row);
       updateSummaryMetrics();
       return;
     }
@@ -84,7 +85,10 @@
     $rows = $container.find('[data-report-adoption-row]');
     $rows.find('select').val('');
     $rows.find('input[type="number"]').val('');
-    $rows.each(function(_, row) { resetHowUsing($(row)); });
+    $rows.each(function(_, row) {
+      resetHowUsing($(row));
+      applyStudentLimit($(row));
+    });
     applyDefaultSchoolYear($rows.first());
     renumberRows();
     updateRemoveButtons();
@@ -108,6 +112,15 @@
     }
 
     $howUsing.val(value);
+  }
+
+  // A count already on file above the usual limit has to stay valid for that book.
+  function applyStudentLimit($row) {
+    var $form = $('#report-adoption-form');
+    var limits = $form.data('student-limits') || {};
+    var book = $row.find('select[name$="[name]"]').val();
+
+    $row.find('[data-report-adoption-students]').attr('max', limits[book] || $form.data('max-students'));
   }
 
   function getCurrentSchoolYear() {
@@ -198,6 +211,9 @@
   $(document).on('input', '[data-report-adoption-students]', updateSummaryMetrics);
   $(document).on('change', '[data-report-adoption-row] select[name$="[name]"]', updateSummaryMetrics);
   $(document).on('change', '[data-report-adoption-row] select[name$="[name]"]', prefillHowUsing);
+  $(document).on('change', '[data-report-adoption-row] select[name$="[name]"]', function(event) {
+    applyStudentLimit($(event.currentTarget).closest('[data-report-adoption-row]'));
+  });
   $(document).on('change', '[data-report-adoption-how-using]', function() {
     $(this).data('touched', true);
   });

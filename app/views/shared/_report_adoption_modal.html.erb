@@ -12,6 +12,7 @@
   book_options = AdoptionBookCatalog.books.map { |book| [book.title, book.salesforce_abbreviation] }
   how_using_prefill =
     defined?(current_user) && current_user.present? ? AdoptionBookCatalog.how_using_by_book_for(current_user) : {}
+  student_limits = defined?(current_user) && current_user.present? ? StudentCountLimit.new(current_user).larger_by_book : {}
 
   book_row_markup = capture do
 %>
@@ -69,6 +70,7 @@
                  name="books[__INDEX__][students]"
                  class="form-control"
                  min="0"
+                 max="<%= StudentCountLimit::MAX %>"
                  placeholder="e.g., 120"
                  data-report-adoption-students />
           <span class="report-adoption__hint">An estimate is fine. Count students across all your sections this term.</span>
@@ -120,7 +122,9 @@
                       id: 'report-adoption-form',
                       class: 'report-adoption__form',
                       data: { current_school_year: current_school_year_label,
-                              how_using_prefill: how_using_prefill.to_json } do %>
+                              how_using_prefill: how_using_prefill.to_json,
+                              max_students: StudentCountLimit::MAX,
+                              student_limits: student_limits.to_json } do %>
 
           <%= hidden_field_tag :return_to, request.fullpath %>
 

@@ -150,9 +150,6 @@ class SecurityLog < ApplicationRecord
     staff_verified_email: 1008,
     staff_verify_email_failed: 1009,
     adoption_reports_pushed_to_salesforce: 1010,
-    adoption_report_approved: 1011,
-    adoption_report_count_changed_and_approved: 1012,
-    adoption_report_rejected: 1013,
     book_interest_changed: 1014
   }
 

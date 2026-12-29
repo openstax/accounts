@@ -2,7 +2,11 @@
 # might be teaching with. The fall card prefills from last school year; the
 # spring card (SPRING_WINDOW) prefills from this school year's own reports.
 class AnnualCheckIn
-  Row = Struct.new(:key, :title, :abbreviation, :students, :how_using, :status, keyword_init: true)
+  Row = Struct.new(:key, :title, :abbreviation, :students, :how_using, :status, keyword_init: true) do
+    def students_limit
+      [StudentCountLimit::MAX, students.to_i].max
+    end
+  end
 
   # The only place the spring window is defined: [month, day] pairs, both ends inclusive.
   SPRING_WINDOW = { start: [1, 2], finish: [3, 15] }.freeze

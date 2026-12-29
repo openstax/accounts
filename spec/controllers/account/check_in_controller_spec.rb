@@ -124,8 +124,8 @@ RSpec.describe Account::CheckInController, type: :controller do
       post :confirm, params: { rows: answer('College Physics', status: 'using', how_using: how_using) }
     end
 
-    it 'ignores a student count that is not a whole number instead of failing' do
-      %w[abc -3 4.5].each do |bad|
+    it 'ignores a student count the form would refuse instead of failing' do
+      %w[abc -3 4.5 1000].each do |bad|
         post :confirm, params: { rows: answer('College Physics', status: 'using', students: bad, how_using: how_using) }
 
         expect(response).to redirect_to(account_overview_path)

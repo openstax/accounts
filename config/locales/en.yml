@@ -746,9 +746,6 @@ en:
       push_book_interest_enabled:
         name: 'Push "Considering it" books to Salesforce?'
         help_block: 'If checked (and SF configured), books instructors mark "Considering it" are merged into Subject_Interest__c on their Contact or Lead'
-      adoption_review_student_threshold:
-        name: Adoption report review threshold (students)
-        help_block: A "using" adoption report with more students than this for one book in one school year is held for staff review at /admin/adoption_reviews instead of being pushed to Salesforce.
 
   layouts:
     application_footer:
@@ -1241,9 +1238,6 @@ en:
     notice: We can't load your confirmed numbers right now. Anything you report is saved and will count once we can confirm it.
     strip_label: Confirmed totals can't be loaded right now.
     profile: We can't load this right now
-
-  impact_review_hold:
-    chip: "We're checking this one"
 
   books_report_nudge:
     saved: "Saved. Let us know below if you're teaching with it, considering it, or just looking."
