@@ -69,7 +69,10 @@
     });
 
     $('#cancel-consent-preferences').on('click', function() {
-      $consentFields.find(':checkbox').each(function() { this.checked = this.defaultChecked; });
+      // After a refused save, defaultChecked is the refused choice.
+      $consentFields.find('[data-recorded]').each(function() {
+        this.checked = this.getAttribute('data-recorded') === 'true';
+      });
       editConsent(false);
       $('#change-consent-preferences').trigger('focus');
     });

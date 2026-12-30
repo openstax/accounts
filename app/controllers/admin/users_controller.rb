@@ -30,6 +30,7 @@ module Admin
             @user.email_addresses.reset
             @user.contact_infos.reset
             @user.external_uuids.reset
+            @user.consent_preferences = User.where(id: @user.id).pick(:consent_preferences)
             restore_submitted_choices
             render action: "edit"
           end

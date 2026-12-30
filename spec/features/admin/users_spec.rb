@@ -140,6 +140,22 @@ feature 'Admin user pages', js: true do
         expect(page).to have_content('Rejected: Analytics, Performance, Other')
       end
 
+      it 'goes back to the recorded cookie preferences on cancel after a refused save' do
+        visit "/admin/users/#{@target_user.id}/edit"
+        find('#change-consent-preferences').click
+        uncheck 'Analytics'
+        fill_in 'Set new password', with: 'short'
+        click_button 'Save changes'
+
+        expect(page).to have_content('Failed to change password')
+        expect(page).to have_field('Analytics', checked: false)
+
+        click_button 'Cancel change'
+        expect(page).to have_content('Accepted: Necessary, Analytics, Functional')
+        find('#change-consent-preferences').click
+        expect(page).to have_field('Analytics', checked: true)
+      end
+
       context 'with a SheerID verification' do
         let!(:verification) do
           FactoryBot.create(:sheerid_verification,

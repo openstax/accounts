@@ -166,6 +166,24 @@ describe Admin::UsersController, type: :controller do
       expect(Capybara.string(response.body)).not_to have_css('li', text: 'malik@example.org')
     end
 
+    it 'shows the recorded cookie preferences when a later failed step rolled back new ones' do
+      allow(UpdateSelfReportedSchool).to receive(:call)
+        .and_return(double(errors: [double(translate: 'no such school')]))
+
+      put :update, params: {
+        id: user.id,
+        user: {
+          consent_preferences: User::OPTIONAL_CONSENT_CATEGORIES.index_with('0'),
+          self_reported_school: 'Rice University'
+        }
+      }
+
+      expect_edit_page_with 'Failed to update self-reported school'
+      expect(Capybara.string(response.body).find('#consent-preferences-current').text.squish)
+        .to include('Accepted: Necessary, Analytics, Functional')
+      expect(SecurityLog.consent_preferences_updated_by_admin).to be_empty
+    end
+
     it 'still offers to remove external uuids that a later failed step rolled back' do
       user.external_uuids.create!(uuid: SecureRandom.uuid)
       allow(UpdateSelfReportedSchool).to receive(:call)

@@ -28,7 +28,8 @@
     <div class="checkbox">
       <label>
         <%= hidden_field_tag "user[consent_preferences][#{category}]", '0', id: nil %>
-        <%= check_box_tag "user[consent_preferences][#{category}]", '1', checked, id: "consent_#{category}" %>
+        <%= check_box_tag "user[consent_preferences][#{category}]", '1', checked, id: "consent_#{category}",
+                          data: {recorded: accepted.include?(category)} %>
         <%= category.humanize %>
       </label>
     </div>
