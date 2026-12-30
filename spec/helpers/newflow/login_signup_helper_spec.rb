@@ -49,6 +49,25 @@ module Newflow
       end
     end
 
+    describe '#generate_sheer_id_url' do
+      subject(:query) { Addressable::URI.parse(helper.generate_sheer_id_url(iframe_uid: 'uid-1')).query_values }
+
+      before do
+        controller.request.path = '/i/signup/educator/apply'
+        controller.request.env['QUERY_STRING'] = 'r=https://openstax.org&sp=signed&client_id=7'
+      end
+
+      it 'asks the form to report its height to this iframe' do
+        expect(query).to include('installType' => 'cdn_inline_iframe', 'verificationIframeUid' => 'uid-1')
+      end
+
+      it "sends the page's address without its query string" do
+        expect(helper.request.fullpath).to include 'sp=signed'
+        expect(query['installPageUrl']).to eq 'http://test.host/i/signup/educator/apply'
+        expect(query.keys).to contain_exactly('installType', 'installPageUrl', 'verificationIframeUid')
+      end
+    end
+
     describe '#sheerid_prefill_email' do
       let(:user) { FactoryBot.create(:user) }
 
