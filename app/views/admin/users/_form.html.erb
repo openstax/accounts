@@ -47,19 +47,8 @@
         <%= @user.last_signed_in_at ? admin_user_timestamp(@user.last_signed_in_at) : 'Never' %>
       <% end %>
 
-      <%= admin_user_readonly_row('Consent preferences') do %>
-        <% consent = @user.consent_preferences.is_a?(Hash) ? @user.consent_preferences : {} %>
-        <% accepted = Array(consent['accepted']) %>
-        <% rejected = Array(consent['rejected']) %>
-        <% if accepted.blank? && rejected.blank? %>
-          No preferences recorded
-        <% else %>
-          <strong>Accepted:</strong>
-          <%= accepted.any? ? accepted.map { |v| v.to_s.humanize }.join(', ') : 'None' %>
-          <br>
-          <strong>Rejected:</strong>
-          <%= rejected.any? ? rejected.map { |v| v.to_s.humanize }.join(', ') : 'None' %>
-        <% end %>
+      <%= admin_user_readonly_row('Cookie preferences') do %>
+        <%= render 'consent_preferences' %>
       <% end %>
 
     </div>

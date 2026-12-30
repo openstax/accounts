@@ -58,6 +58,49 @@ describe Admin::UsersController, type: :controller do
     end
   end
 
+  describe 'PUT #update cookie preferences' do
+    let(:all_off) { User::OPTIONAL_CONSENT_CATEGORIES.index_with('0') }
+    let(:log) { SecurityLog.consent_preferences_updated_by_admin }
+
+    it 'saves the choices and logs the old and new values against the user' do
+      old_preferences = user.reload.consent_preferences
+
+      put :update, params: {
+        id: user.id, user: { consent_preferences: all_off.merge('analytics' => '1', 'bogus' => '1') }
+      }
+
+      new_preferences = {
+        'accepted' => %w[necessary analytics],
+        'rejected' => %w[functional performance advertisement other]
+      }
+      expect(user.reload.consent_preferences).to eq new_preferences
+      expect(log.count).to eq 1
+      expect(log.first.user).to eq user
+      expect(log.first.event_data).to include(
+        'admin_id' => admin.id, 'old_preferences' => old_preferences, 'new_preferences' => new_preferences
+      )
+    end
+
+    it 'leaves them alone when the form does not send them' do
+      user.update!(consent_preferences: nil)
+
+      put :update, params: { id: user.id, user: { first_name: 'Malik' } }
+
+      expect(user.reload.consent_preferences).to be_nil
+      expect(log).to be_empty
+    end
+
+    it 'logs nothing when the choices are the ones already recorded' do
+      user.update!(consent_preferences: {
+        accepted: ['necessary'], rejected: User::OPTIONAL_CONSENT_CATEGORIES
+      })
+
+      put :update, params: { id: user.id, user: { consent_preferences: all_off } }
+
+      expect(log).to be_empty
+    end
+  end
+
   describe 'PUT #update when a step fails' do
     render_views
 
