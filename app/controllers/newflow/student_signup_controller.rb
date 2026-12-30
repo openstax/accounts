@@ -80,7 +80,7 @@ module Newflow
           user = @handler_result.outputs.user
           sign_in!(user)
           security_log(:student_verified_email)
-          log_posthog(user, 'student_verified_email', { role: user.role })
+          log_posthog(user, 'student_verified_email', { role: user.role }) if user.claim_email_verified_capture!
           redirect_to(signup_done_path)
         },
         failure: lambda {
