@@ -21,7 +21,6 @@ module Newflow
 
     before_action(:exit_newflow_signup_if_logged_in, only: :welcome)
     before_action(:newflow_authenticate_user!, only: :signup_done)
-    before_action(:skip_signup_done_for_tutor_users, only: :signup_done)
 
     def welcome
     end
@@ -135,12 +134,6 @@ module Newflow
       else
         educator_sheerid_form_path
       end
-    end
-
-    def skip_signup_done_for_tutor_users
-      return if !current_user.is_tutor_user?
-
-      redirect_back(fallback_location: signup_done_path)
     end
 
     def exit_newflow_signup_if_logged_in

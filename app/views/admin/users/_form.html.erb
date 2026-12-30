@@ -281,12 +281,11 @@
             <tbody>
               <% admin_user_application_rows(@user).each_with_index do |row, index| %>
                 <%= render 'application_row', index: index, application_id: row[:application].id,
-                                              name: row[:application].name, roles: row[:roles],
-                                              tutor_url: admin_tutor_user_info_url(row[:application], @user) %>
+                                              name: row[:application].name, roles: row[:roles] %>
               <% end %>
             </tbody>
           </table>
-          <template id="application-row-template"><%= render 'application_row', index: 'INDEX', application_id: '', name: '', roles: '', tutor_url: nil %></template>
+          <template id="application-row-template"><%= render 'application_row', index: 'INDEX', application_id: '', name: '', roles: '' %></template>
 
           <div class="input-group">
             <%= select_tag nil, options_for_select(Doorkeeper::Application.order(:name).pluck(:name, :id)),

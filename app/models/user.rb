@@ -261,10 +261,6 @@ class User < ApplicationRecord
     !is_educator_pending_cs_verification
   end
 
-  def is_tutor_user?
-    source_application&.name&.downcase&.include?('tutor')
-  end
-
   # `user_signup_done` and the `*_verified_email` events fire from requests that
   # can repeat for one account (a signup-done revisit, a double-submitted PIN
   # form, concurrent requests), so a per-request capture counts requests rather

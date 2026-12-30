@@ -2,9 +2,6 @@
   <th scope="row">
     <input type="hidden" name="application_users[<%= index %>][application_id]" value="<%= application_id %>">
     <span class="application-user__name"><%= name %></span>
-    <% if tutor_url.present? %>
-      <%= link_to 'User info on Tutor', tutor_url %>
-    <% end %>
   </th>
   <td>
     <input type="text" class="form-control input-sm" name="application_users[<%= index %>][roles]"

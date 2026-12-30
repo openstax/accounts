@@ -47,17 +47,6 @@ module Admin
       end
     end
 
-    def admin_tutor_user_info_url(application, user)
-      return unless application.name == 'OpenStax Tutor'
-
-      uri = URI.parse(application.redirect_uri.split.first)
-      uri.path = '/admin/users/info'
-      uri.query = "openstax_uid=#{user.id}"
-      uri.to_s
-    rescue StandardError
-      nil
-    end
-
     private
 
     def admin_salesforce_instance_url
