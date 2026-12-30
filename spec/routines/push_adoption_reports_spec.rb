@@ -223,6 +223,17 @@ RSpec.describe PushAdoptionReports do
       expect(report.reload.salesforce_pushed_at).to be_nil
     end
 
+    it 'leaves the reports unpushed when the Salesforce lookup fails' do
+      stub_request(:post, url).to_return(not_found)
+      report = create_report(user)
+      allow(Newflow::CreateOrUpdateSalesforceLead).to receive(:call).and_raise(Restforce::ErrorCode::InvalidField)
+
+      expect { described_class.call(user: user) }.not_to raise_error
+
+      expect(report.reload.salesforce_pushed_at).to be_nil
+      expect(Sentry).to have_received(:capture_exception)
+    end
+
     it 'does not create a lead while lead pushes are switched off' do
       allow(Settings::Salesforce).to receive(:push_leads_enabled).and_return(false)
       stub_request(:post, url).to_return(not_found)

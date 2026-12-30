@@ -312,6 +312,28 @@ module Newflow
         expect(SecurityLog.where(event_type: :salesforce_contact_save_failed).count).to eq(1)
         expect(Sentry).to have_received(:capture_message).with(/Salesforce contact save failed for user #{user.id}/)
       end
+
+      it 'raises and creates no lead when the contact lookup fails' do
+        allow(OpenStax::Salesforce::Remote::Contact).to receive(:find).and_raise(
+          Restforce::ErrorCode::InvalidField.new("INVALID_FIELD: No such column 'External_ID__c'")
+        )
+        expect(OpenStax::Salesforce::Remote::Lead).not_to receive(:new)
+
+        expect { described_class.call(user: user) }.to raise_error(Restforce::ErrorCode::InvalidField)
+        expect(user.reload.salesforce_lead_id).to be_nil
+      end
+
+      it 'creates a lead when the contact no longer exists' do
+        new_lead = OpenStax::Salesforce::Remote::Lead.new(email: user.best_email_address_for_salesforce)
+        allow(new_lead).to receive(:id).and_return('SF_LEAD_NEW')
+        allow(new_lead).to receive(:save).and_return(true)
+        allow(OpenStax::Salesforce::Remote::Contact).to receive(:find).and_return(nil)
+        allow(OpenStax::Salesforce::Remote::Lead).to receive(:new).and_return(new_lead)
+
+        described_class.call(user: user)
+
+        expect(user.reload.salesforce_lead_id).to eq('SF_LEAD_NEW')
+      end
     end
 
     describe 'when the lead was converted into a contact' do
