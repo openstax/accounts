@@ -103,9 +103,10 @@ module Newflow
         success: lambda {
           @email = unverified_email_address.value
           clear_unverified_user
-          sign_in!(@handler_result.outputs.user)
+          user = @handler_result.outputs.user
+          sign_in!(user)
           security_log(:educator_verified_email, email:@email)
-          log_posthog(@handler_result.outputs.user, 'educator_verified_email', { role: @handler_result.outputs.user.role })
+          log_posthog(user, 'educator_verified_email', { role: user.role }) if user.claim_email_verified_capture!
           redirect_to(educator_sheerid_form_path)
         },
         failure: lambda {
