@@ -4,7 +4,7 @@ describe SalesforceLeadState do
   let(:lead_class) { OpenStax::Salesforce::Remote::Lead }
 
   def sent_to_salesforce(lead)
-    lead.send(:attributes_for_sfdb).slice('State', 'StateCode', 'Country')
+    lead.send(:attributes_for_sfdb).slice('State', 'StateCode', 'Country', 'CountryCode')
   end
 
   def existing_lead(attributes)
@@ -66,6 +66,22 @@ describe SalesforceLeadState do
     lead = lead_class.new
     described_class.assign(lead, state: 'WA', country: 'Australia')
     expect([lead.state, lead.country]).to eq([nil, 'Australia'])
+  end
+
+  [nil, ''].each do |country|
+    it "sends a blank country code on a new lead when the country is #{country.inspect}" do
+      lead = lead_class.new(email: 'a@example.com')
+      described_class.assign(lead, state: 'WA', country: country)
+      expect(sent_to_salesforce(lead)).to eq('CountryCode' => nil)
+    end
+  end
+
+  it 'clears a guessed country and state from an existing lead' do
+    lead = existing_lead(state: 'Washington', country: 'United States')
+
+    described_class.assign(lead, state: nil, country: nil)
+
+    expect(sent_to_salesforce(lead)).to eq('State' => nil, 'Country' => nil)
   end
 
   describe '.rejected?' do
