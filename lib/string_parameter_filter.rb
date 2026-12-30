@@ -1,11 +1,9 @@
-class JsonAndStringParameterFilter
-  def initialize(string_filters, json_key_filters, value_filters)
+class StringParameterFilter
+  def initialize(string_filters, value_filters)
     @string_filters = string_filters.collect { |f| f.to_s }
-    @json_key_filters = json_key_filters.collect { |f| f.to_s }
     @value_filters = value_filters
 
     @string_regexp = Regexp.new(@string_filters.join('|'), true)
-    @json_key_regexp = Regexp.new(@json_key_filters.join('|'), true)
   end
 
   # Returns a redacted copy, looking inside nested objects and lists. A list
@@ -24,12 +22,7 @@ class JsonAndStringParameterFilter
   end
 
   def run(param_key, param_value)
-    json_data = JSON.parse(param_key) rescue nil
-
-    if json_data.is_a?(Hash) || json_data.is_a?(Array)
-      param_key.replace(redact(json_data, @json_key_regexp).to_json)
-      # no need to do anything with param_value as it's nil
-    elsif param_value.is_a?(String)
+    if param_value.is_a?(String)
       if param_key =~ @string_regexp
         utf8_encoded(param_value.gsub!(/^.*$/, '[FILTERED]'))
       else
