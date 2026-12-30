@@ -218,7 +218,7 @@ class User < ApplicationRecord
   end
 
   def most_accurate_school_name
-    return school.name if school.present? && school.name != 'Find Me A Home'
+    return matched_school.name if matched_school
 
     return SheeridAPI::SHEERID_REGEX.match(sheerid_reported_school)[1] \
       if sheerid_reported_school.present?
@@ -227,19 +227,19 @@ class User < ApplicationRecord
   end
 
   def most_accurate_school_city
-    return school.city if school.present?
+    return matched_school.city if matched_school
 
     SheeridAPI::SHEERID_REGEX.match(sheerid_reported_school)[2] if sheerid_reported_school.present?
   end
 
+  # State and country come from a matched school only. SheerID's "(City, WA)" doesn't
+  # name the country, and WA is as likely to be Western Australia as Washington.
   def most_accurate_school_state
-    return school.state if school.present?
-
-    SheeridAPI::SHEERID_REGEX.match(sheerid_reported_school)[3] if sheerid_reported_school.present?
+    matched_school&.state
   end
 
   def most_accurate_school_country
-    school.present? ? school.country : 'United States'
+    matched_school&.country
   end
 
   def best_email_address_for_salesforce
@@ -559,6 +559,12 @@ class User < ApplicationRecord
   rescue StandardError => e
     Rails.logger.error("Failed to claim #{column} for user #{id}: #{e.message}")
     false
+  end
+
+  # The Contact sync can link the placeholder School, which says nothing about where
+  # the user teaches.
+  def matched_school
+    school unless school.nil? || school.placeholder?
   end
 
   def make_first_user_an_admin
