@@ -345,8 +345,8 @@
   <div class="panel-heading"><h3 class="panel-title">External IDs</h3></div>
   <div class="panel-body">
     <% @user.external_ids.each do |external_id| %>
-      <div class="external-id">
-        <span class="external-id__value"><%= external_id.external_id %></span>
+      <div class="user-external-id">
+        <span class="user-external-id__value"><%= external_id.external_id %></span>
         <%= button_to(
           'Remove',
           admin_external_id_path(external_id),
