@@ -31,6 +31,7 @@ module Admin
             @user.contact_infos.reset
             @user.external_uuids.reset
             @user.application_users.reset
+            restore_submitted_choices
             render action: "edit"
           end
         end
@@ -68,6 +69,14 @@ module Admin
 
     def get_user
       @user = User.find(params[:id])
+    end
+
+    # The steps before update_user can fail first, and the re-rendered form would
+    # then show the old values, which the next Save would write.
+    def restore_submitted_choices
+      @user.assign_attributes(
+        params.require(:user).permit(:role, :faculty_status, :school_type, :is_administrator, :is_test)
+      )
     end
 
     # A failed step rolls back the steps before it, so a rejected email can't
@@ -169,7 +178,6 @@ module Admin
     def update_user
       @user.is_administrator = params[:user][:is_administrator]
       @user.is_test = params[:user][:is_test]
-      @user.opt_out_of_cookies = params[:user][:opt_out_of_cookies]
       @user.role = params[:user][:role] if params[:user][:role]
       if params[:user][:faculty_status]
         @user.faculty_status_source = 'admin'
@@ -177,7 +185,6 @@ module Admin
       end
       @user.school_type = params[:user][:school_type] if params[:user][:school_type]
       @user.school_location = params[:user][:school_location] if params[:user][:school_location]
-      @user.is_kip = params[:user][:is_kip]
       if @user.external_uuids.any? && params[:user][:keep_external_uuids] == '0'
         @user.external_uuids.destroy_all
       end

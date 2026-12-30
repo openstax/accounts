@@ -7,8 +7,8 @@
                                 elsif sheerid_security_logs.any?
                                   'Recent activity'
                                 end %>
-<div class="form-group sheerid-verification">
-  <%= f.label :sheerid_verification, "SheerID verification", class: "col-sm-2 control-label" %>
+<div class="form-group readonly-row sheerid-verification">
+  <div class="col-sm-2 control-label">SheerID verification</div>
   <div class="col-sm-10">
     <p class="form-control-static sheerid-verification__summary">
       <% if verification %>

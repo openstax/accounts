@@ -1,49 +1,9 @@
 <%# Copyright 2011-2016 Rice University. Licensed under the Affero General Public
     License version 3 or later.  See the COPYRIGHT file for details. %>
 
-<% content_for :javascript do %>
-  <script type="text/javascript">
-    $('.verify-email').bind('ajax:complete', function(evt, xhr, status) {
-      $(this).replaceWith(xhr.responseText);
-    });
+<% sf_id = @user.salesforce_contact_id %>
 
-    const applicationOnChange = () => {
-      const enabled = $('#add-application-select').val() && $(`#application-users-list input[type=\"hidden\"][name*=\"application_id\"][value=\"${$('#add-application-select').val()}\"]`).length === 0;
-
-      $('#add-application').prop('disabled', !enabled);
-    };
-
-    const applicationOnClick = (event) => {
-      event.preventDefault();
-      const appId = $('#add-application-select').val();
-      const nextIndex = Math.max(-1, ...Object.values($('#application-users-list input')).map(i => i.name?.match(/^application_users\[(\d+)\]/)).filter(m => m).map(m => parseInt(m[1], 10))) + 1;
-      const template = document.getElementById(`application-user-template-${appId}`);
-      $('#application-users-list').append(template.innerHTML.replace(/__INDEX__/g, nextIndex));
-      $('#add-application-select').val(undefined);
-      $('#add-application').prop('disabled', 'disabled');
-    };
-
-    $('#application-users-list').on('click', '.remove-application-user', function(event) {
-      event.preventDefault();
-      if (window.confirm(`Are you sure you want to remove "${$(this).data('app-name')}"?`)) {
-        $(this).closest('li').remove();
-        applicationOnChange();
-      }
-    });
-
-    OxSchoolAutocomplete.attach('.school-autocomplete');
-
-    $('#remove-salesforce-contact').on('click', function() {
-      if (!window.confirm('Remove the linked Salesforce contact? This also saves any other changes you have made on this page.')) {
-        return;
-      }
-      $('#user_salesforce_contact_id').val('remove');
-      $('#admin-user-form').trigger('submit');
-    });
-  </script>
-<% end %>
-
-<%= form_for [:admin, @user], html: {id: 'admin-user-form', class: 'form-horizontal'} do |f| %>
+<%= form_for [:admin, @user], html: {id: 'admin-user-form', class: 'form-horizontal', data: {save_failed: !request.get?}} do |f| %>
   <%= render "shared/error_messages", :target => @user %>
 
   <% if @user.is_deleted? %>
@@ -52,165 +12,115 @@
     </div>
   <% end %>
 
-  <% sf_id = @user.salesforce_contact_id %>
-
   <div class="panel panel-default">
-    <div class="panel-heading"><h3 class="panel-title">Identity</h3></div>
+    <div class="panel-heading"><h3 class="panel-title">Account</h3></div>
     <div class="panel-body">
 
-      <div class="form-group readonly-row">
-        <%= f.label :name, class: "col-sm-2 control-label" %>
+      <div class="form-group">
+        <%= f.label :first_name, class: "col-sm-2 control-label" %>
         <div class="col-sm-10">
-          <p class="form-control-static">
-            <%= @user.name %>
-              <%= link_to become_admin_user_path(@user),
-                          method: :post,
-                          data: {confirm: "Log in as user #{@user.id}, #{@user.full_name || '(no name)'}?"} do %>
-                <i class="fa fa-key" aria-hidden="false"></i>
-              <% end %>
-          </p>
-        </div>
-      </div>
-
-      <div class="form-group readonly-row">
-        <%= f.label :uuid, "UUID", class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <p class="form-control-static">
-            <%= @user.uuid %>
-          </p>
-        </div>
-      </div>
-
-      <div class="form-group readonly-row">
-        <%= f.label :created_at, "Account Created", class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <p class="form-control-static">
-            <%= @user.created_at.strftime('%B %d, %Y at %l:%M %p %Z') %>
-          </p>
-        </div>
-      </div>
-
-      <div class="form-group readonly-row">
-        <%= f.label :last_signed_in_at, "Last Signed In", class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <p class="form-control-static">
-            <% if @user.last_signed_in_at %>
-              <%= @user.last_signed_in_at.strftime('%B %d, %Y at %l:%M %p %Z') %>
-            <% else %>
-              Never
-            <% end %>
-          </p>
-        </div>
-      </div>
-
-      <div class="form-group readonly-row">
-        <%= f.label :login_methods, class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <p class="form-control-static">
-            <%= @user.authentications.map(&:display_name).sort.join(', ') %>
-          </p>
-        </div>
-      </div>
-
-      <div class="form-group readonly-row">
-        <%= f.label :security_log, class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <p class="form-control-static">
-            <%= link_to "Security Log", admin_security_log_path(search: { query: "user_id:#{@user.id}" }) %>
-          </p>
-        </div>
-      </div>
-
-      <div class="form-group readonly-row">
-        <%= f.label :consent_preferences, 'Consent Preferences', class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <div class="form-control-static">
-            <% consent = @user.consent_preferences.is_a?(Hash) ? @user.consent_preferences : {} %>
-            <% accepted = Array(consent['accepted']) %>
-            <% rejected = Array(consent['rejected']) %>
-            <% if accepted.blank? && rejected.blank? %>
-              No preferences recorded
-            <% else %>
-              <strong>Accepted:</strong>
-              <%= accepted.any? ? accepted.map { |v| v.to_s.humanize }.join(', ') : 'None' %>
-              <br>
-              <strong>Rejected:</strong>
-              <%= rejected.any? ? rejected.map { |v| v.to_s.humanize }.join(', ') : 'None' %>
-            <% end %>
-          </div>
+          <%= f.text_field :first_name,
+                           value: params[:user].nil? ? @user.first_name : params[:user][:first_name],
+                           class: "form-control" %>
         </div>
       </div>
 
       <div class="form-group">
-        <%= f.label :is_administrator, 'Administrator?', class: "col-sm-2 control-label" %>
+        <%= f.label :last_name, class: "col-sm-2 control-label" %>
         <div class="col-sm-10">
-          <div class="checkbox">
-            <%= f.check_box :is_administrator, style: 'margin-left: 0px' %>
-          </div>
+          <%= f.text_field :last_name,
+                           value: params[:user].nil? ? @user.last_name : params[:user][:last_name],
+                           class: 'form-control' %>
         </div>
       </div>
 
-      <div class="form-group">
-        <%= f.label :is_test, 'Test User?', class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <div class="checkbox">
-            <%= f.check_box :is_test, style: 'margin-left: 0px' %>
-          </div>
-        </div>
-      </div>
+      <%= admin_user_readonly_row('UUID') do %>
+        <%= @user.uuid %>
+        <%= admin_user_copy_button(@user.uuid, 'Copy UUID') %>
+      <% end %>
+
+      <%= admin_user_readonly_row('Account created') do %>
+        <%= admin_user_timestamp(@user.created_at) %>
+      <% end %>
+
+      <%= admin_user_readonly_row('Last signed in') do %>
+        <%= @user.last_signed_in_at ? admin_user_timestamp(@user.last_signed_in_at) : 'Never' %>
+      <% end %>
+
+      <%= admin_user_readonly_row('Consent preferences') do %>
+        <% consent = @user.consent_preferences.is_a?(Hash) ? @user.consent_preferences : {} %>
+        <% accepted = Array(consent['accepted']) %>
+        <% rejected = Array(consent['rejected']) %>
+        <% if accepted.blank? && rejected.blank? %>
+          No preferences recorded
+        <% else %>
+          <strong>Accepted:</strong>
+          <%= accepted.any? ? accepted.map { |v| v.to_s.humanize }.join(', ') : 'None' %>
+          <br>
+          <strong>Rejected:</strong>
+          <%= rejected.any? ? rejected.map { |v| v.to_s.humanize }.join(', ') : 'None' %>
+        <% end %>
+      <% end %>
 
     </div>
   </div>
 
   <div class="panel panel-default">
-    <div class="panel-heading"><h3 class="panel-title">Emails</h3></div>
+    <div class="panel-heading"><h3 class="panel-title">Email &amp; sign-in</h3></div>
     <div class="panel-body">
 
-      <div class="form-group readonly-row">
-        <%= f.label :email_addresses, class: "col-sm-2 control-label" %>
-        <ul class="col-sm-10 form-control-static">
-        <% @user.email_addresses.each do |email| %>
-        <li style="margin-left: 20px;">
-
-          <%= link_to raw('<i class="fa fa-trash" aria-hidden="false"></i>'),
-              admin_delete_contact_info_path(email),
-              method: :delete,
-              data: {confirm: "Are you sure you want to delete \"#{email.value}\" ?"}
-              %>
-          <%= email.value %>
-          <% if email.verified %>
-            (Confirmed)
-          <% else %>
-            <br>
-            Confirmation PIN: <%= email.confirmation_pin %>
-            <br>
-            Confirmation URL: <%= verify_email_by_code_url(email.confirmation_code) %>
-            <br>
-            OR
-            <br>
-            <%= link_to 'Mark this email address as confirmed', admin_verify_contact_info_path(email),
-                        remote: true, method: :post,
-                        class: 'btn btn-default btn-xs verify-email',
-                        data: {confirm: "Are you sure you want to mark \"#{email.value}\" as confirmed? (You are saying you absolutely know this email address belongs to this user)"}
-            %>
-          <% end %>
-          </li>
+      <%= admin_user_readonly_row('Email addresses') do %>
+        <% if @user.email_addresses.empty? %>
+          No email addresses
+        <% else %>
+          <ul class="list-unstyled admin-emails">
+            <% @user.email_addresses.each do |email| %>
+              <li class="admin-email">
+                <span class="admin-email__value"><%= email.value %></span>
+                <span class="admin-email__status label <%= email.verified ? 'label-success' : 'label-warning' %>"><%= email.verified ? 'Confirmed' : 'Not confirmed' %></span>
+                <%= link_to 'Delete', admin_delete_contact_info_path(email),
+                            method: :delete,
+                            class: 'btn btn-link btn-xs admin-email__delete',
+                            aria: {label: "Delete #{email.value}"},
+                            data: {confirm: "Are you sure you want to delete \"#{email.value}\" ?"} %>
+                <% unless email.verified %>
+                  <% confirmation_url = verify_email_by_code_url(email.confirmation_code) %>
+                  <div class="admin-email__confirmation">
+                    <div>Confirmation PIN: <strong><%= email.confirmation_pin %></strong></div>
+                    <div>
+                      Confirmation URL: <span class="admin-email__url"><%= confirmation_url %></span>
+                      <%= admin_user_copy_button(confirmation_url, "Copy confirmation URL for #{email.value}") %>
+                    </div>
+                    <%= link_to 'Mark this email address as confirmed', admin_verify_contact_info_path(email),
+                                remote: true, method: :post,
+                                class: 'btn btn-default btn-xs verify-email',
+                                data: {confirm: "Are you sure you want to mark \"#{email.value}\" as confirmed? (You are saying you absolutely know this email address belongs to this user)"} %>
+                    <span class="admin-email__error text-danger" role="alert"></span>
+                  </div>
+                <% end %>
+              </li>
+            <% end %>
+          </ul>
         <% end %>
-        </ul>
-      </div>
+      <% end %>
 
       <div class="form-group">
-        <%= f.label :email_address, 'New email address', class: "col-sm-2 control-label" %>
+        <%= f.label :email_address, 'Add email address', class: "col-sm-2 control-label" %>
         <div class="col-sm-10">
           <%= text_field_tag 'user[email_address]', params[:user].try(:[], :email_address), class: 'form-control' %>
         </div>
       </div>
 
+      <%= admin_user_readonly_row('Login methods') do %>
+        <%= @user.authentications.map(&:display_name).sort.join(', ').presence || 'None' %>
+      <% end %>
+
       <% unless @user.identity.nil? %>
         <div class="form-group">
-          <%= f.label :password, 'Change password to', class: "col-sm-2 control-label" %>
+          <%= f.label :password, 'Set new password', class: "col-sm-2 control-label" %>
           <div class="col-sm-10">
-            <%= f.text_field :password, value: '', class: 'form-control' %>
+            <%= f.text_field :password, value: '', class: 'form-control', autocomplete: 'off',
+                                        placeholder: 'Leave blank to keep the current password' %>
           </div>
         </div>
       <% end %>
@@ -231,106 +141,47 @@
       </div>
 
       <% if @user.other_role_name.present? %>
-      <div class="form-group readonly-row">
-        <%= f.label :other_role_name, class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <p class="form-control-static">
-            <%= @user.other_role_name %>
-          </p>
-        </div>
-      </div>
+        <%= admin_user_readonly_row('Other role name') do %>
+          <%= @user.other_role_name %>
+        <% end %>
       <% end %>
 
-      <div class="form-group<%= sf_id.nil? ? '' : ' readonly-row' %>">
-        <%= f.label :faculty_status, class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <% if sf_id.nil? %>
+      <% if sf_id.nil? %>
+        <div class="form-group">
+          <%= f.label :faculty_status, class: "col-sm-2 control-label" %>
+          <div class="col-sm-10">
             <% faculty_statuses = User.faculty_statuses.keys.map{ |key| [key.humanize, key] } %>
             <%= f.select :faculty_status, faculty_statuses, {}, {class: "form-control"} %>
-          <% else %>
-            <p class="form-control-static">
-              <%= @user.faculty_status.humanize %>
-              <span class="help-block">This is a Salesforce user. You must change this setting in Salesforce.  If you just changed the Salesforce contact ID, this field will update within 20 minutes.</span>
-            </p>
-          <% end %>
+          </div>
         </div>
-      </div>
+      <% else %>
+        <%= admin_user_readonly_row('Faculty status') do %>
+          <%= @user.faculty_status.humanize %>
+          <span class="help-block"><%= Admin::UsersHelper::SALESFORCE_MANAGED_NOTE %></span>
+        <% end %>
+      <% end %>
 
       <% if @user.confirmed_faculty? %>
-      <div class="form-group readonly-row">
-        <%= f.label :faculty_verified_at, "Faculty Verified", class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <p class="form-control-static">
-            <% verification_log = @user.security_logs.where(event_type: [:fv_success_by_sheerid, :faculty_verified, :faculty_verified_by_sheerid, :salesforce_updated_faculty_status]).last %>
-            <% if verification_log %>
-              <%= verification_log.created_at.strftime('%B %d, %Y at %l:%M %p %Z') %>
-              (<%= verification_log.event_type.humanize %>)
-            <% else %>
-              Confirmed (date not available)
-            <% end %>
-          </p>
-        </div>
-      </div>
+        <%= admin_user_readonly_row('Faculty verified') do %>
+          <% verification_log = @user.security_logs.where(event_type: [:fv_success_by_sheerid, :faculty_verified, :faculty_verified_by_sheerid, :salesforce_updated_faculty_status]).last %>
+          <% if verification_log %>
+            <%= admin_user_timestamp(verification_log.created_at) %>
+            (<%= verification_log.event_type.humanize %>)
+          <% else %>
+            Confirmed (date not available)
+          <% end %>
+        <% end %>
       <% end %>
 
       <% if @user.sheerid_verification_id %>
-        <%= render 'sheerid_verification', f: f %>
-      <% end %>
-
-      <% if @user.sheerid_reported_school %>
-      <div class="form-group readonly-row">
-        <%= f.label :sheerid_reported_school, class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <p class="form-control-static">
-            <%= @user.sheerid_reported_school %>
-          </p>
-        </div>
-      </div>
+        <%= render 'sheerid_verification' %>
       <% end %>
 
       <% if @user.which_books %>
-      <div class="form-group readonly-row">
-        <%= f.label :which_books, class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <p class="form-control-static">
-            <%= @user.which_books %>
-          </p>
-        </div>
-      </div>
+        <%= admin_user_readonly_row('Which books') do %>
+          <%= @user.which_books %>
+        <% end %>
       <% end %>
-
-      <div class="form-group<%= sf_id.nil? ? '' : ' readonly-row' %>">
-        <%= f.label :school_type, class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <% if sf_id.nil? %>
-            <% school_types = User.school_types.keys.map{ |key| [key.humanize, key] } %>
-            <%= f.select :school_type, school_types, {}, {class: "form-control"} %>
-          <% else %>
-            <p class="form-control-static">
-              <%= @user.school_type.humanize %>
-              <span class="help-block">This is a Salesforce user. You must change this setting in Salesforce.  If you just changed the Salesforce contact ID, this field will update within 20 minutes.</span>
-            </p>
-          <% end %>
-        </div>
-      </div>
-
-      <div class="form-group">
-        <%= f.label :first_name, class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <%= f.text_field :first_name,
-                           value: params[:user].nil? ? @user.first_name : params[:user][:first_name],
-                           class: "form-control" %>
-        </div>
-      </div>
-
-      <div class="form-group">
-        <%= f.label :last_name, class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <%= f.text_field :last_name,
-                           value: params[:user].nil? ? @user.last_name : params[:user][:last_name],
-                           class: 'form-control' %>
-        </div>
-      </div>
 
     </div>
   </div>
@@ -339,36 +190,54 @@
     <div class="panel-heading"><h3 class="panel-title">School</h3></div>
     <div class="panel-body">
 
-      <% if @user.school %>
-      <div class="form-group readonly-row">
-        <%= f.label :school, class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <p class="form-control-static">
-            <% sf_id_school = @user.school.salesforce_id %>
-              <% instance_url = ActiveForce.sfdc_client.instance_url rescue nil %>
-              <% if instance_url.nil? %>
-                <%= @user.school.name %>
-              <% else %>
-                <%= link_to @user.school.name, instance_url + "/" + sf_id_school, target: '_blank' %>
-              <% end %>
-          </p>
-        </div>
-      </div>
+      <%= admin_user_readonly_row('School') do %>
+        <% if @user.school %>
+          <%= admin_salesforce_link(@user.school.salesforce_id, @user.school.name) %>
+        <% else %>
+          Not linked to a school
+        <% end %>
       <% end %>
 
       <div class="form-group">
         <%= f.label :self_reported_school, 'Self-reported school', class: "col-sm-2 control-label" %>
         <div class="col-sm-10">
+          <% submitted = params[:user] || {} %>
           <div class="school-autocomplete" data-use-as-entered-label="<%= I18n.t(:"school_autocomplete.use_as_entered_label") %>" data-endpoint="<%= newflow_schools_path %>">
-            <%= text_field_tag 'user[self_reported_school]', @user.self_reported_school, class: 'form-control' %>
-            <%= hidden_field_tag 'user[school_id]', @user.self_reported_school_record&.id %>
+            <%= text_field_tag 'user[self_reported_school]', submitted.fetch(:self_reported_school, @user.self_reported_school), class: 'form-control' %>
+            <%= hidden_field_tag 'user[school_id]', submitted.fetch(:school_id, @user.self_reported_school_record&.id) %>
           </div>
-          <span class="help-block">Picking a suggestion links this user to that school record. Typing a name that doesn't match any suggestion keeps it as plain text, with no link. For an educator with a Salesforce Contact, either one is a request: the school above changes only when the Contact's account does.</span>
+          <span class="help-block">
+            Pick a suggestion to link that school. A name with no match is kept as text.
+            <% if @user.school_managed_in_salesforce? %>
+              This user has a Salesforce Contact, so this only requests a change. The school above changes when the Contact's account does.
+            <% end %>
+          </span>
           <% if @user.school_change_pending? %>
             <p class="form-control-static">Change requested <%= @user.school_change_requested_at.to_date.to_s(:long) %>, waiting for review in Salesforce.</p>
           <% end %>
         </div>
       </div>
+
+      <% if @user.sheerid_reported_school %>
+        <%= admin_user_readonly_row('SheerID school') do %>
+          <%= @user.sheerid_reported_school %>
+        <% end %>
+      <% end %>
+
+      <% if sf_id.nil? %>
+        <div class="form-group">
+          <%= f.label :school_type, class: "col-sm-2 control-label" %>
+          <div class="col-sm-10">
+            <% school_types = User.school_types.keys.map{ |key| [key.humanize, key] } %>
+            <%= f.select :school_type, school_types, {}, {class: "form-control"} %>
+          </div>
+        </div>
+      <% else %>
+        <%= admin_user_readonly_row('School type') do %>
+          <%= @user.school_type.humanize %>
+          <span class="help-block"><%= Admin::UsersHelper::SALESFORCE_MANAGED_NOTE %></span>
+        <% end %>
+      <% end %>
 
     </div>
   </div>
@@ -377,65 +246,28 @@
     <div class="panel-heading"><h3 class="panel-title">Salesforce</h3></div>
     <div class="panel-body">
 
-      <% if @user.salesforce_contact_id.nil? %>
-      <div class="form-group readonly-row">
-        <%= f.label :salesforce_lead, class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <% lead_sf_id = @user.salesforce_lead_id %>
-          <p class="form-control-static">
-            <% if lead_sf_id.nil? %>
-              No Lead
-            <% else %>
-              <% instance_url = ActiveForce.sfdc_client.instance_url rescue nil %>
-              <% if instance_url.nil? %>
-                <%= lead_sf_id %>
-              <% else %>
-                <%= link_to lead_sf_id, instance_url + "/" + lead_sf_id, target: '_blank' %>
-              <% end %>
-            <% end %>
-          </p>
-        </div>
-      </div>
+      <% if sf_id.nil? %>
+        <%= admin_user_readonly_row('Lead') do %>
+          <%= @user.salesforce_lead_id ? admin_salesforce_link(@user.salesforce_lead_id) : 'No lead' %>
+        <% end %>
       <% end %>
 
-      <div class="form-group readonly-row">
-        <%= f.label :salesforce_contact, class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
-          <p class="form-control-static">
-            <% if sf_id.nil? %>
-              Not Set
-            <% else %>
-              <% instance_url = ActiveForce.sfdc_client.instance_url rescue nil %>
-              <% if instance_url.nil? %>
-                <%= sf_id %>
-              <% else %>
-                <%= link_to sf_id, instance_url + "/" + sf_id, target: '_blank' %>
-              <% end %>
-            <% end %>
-          </p>
-        </div>
-      </div>
+      <%= admin_user_readonly_row('Contact') do %>
+        <% if sf_id.present? %>
+          <%= admin_salesforce_link(sf_id) %>
+          <button type="button" id="remove-salesforce-contact" class="btn btn-default btn-xs">Remove link</button>
+        <% else %>
+          Not linked
+        <% end %>
+      <% end %>
 
       <div class="form-group">
-        <%= f.label "New Salesforce contact", class: "col-sm-2 control-label" %>
+        <%= f.label :salesforce_contact_id, sf_id.present? ? 'Link a different contact' : 'Link a contact', class: "col-sm-2 control-label" %>
         <div class="col-sm-10">
-          <div class="input-group">
-            <%= f.text_field :salesforce_contact_id,
-                             value: params[:user].try(:[], :salesforce_contact_id),
-                             placeholder: 'Paste a new Salesforce Contact ID',
-                             class: "form-control" %>
-            <% if @user.salesforce_contact_id.present? %>
-              <span class="input-group-btn">
-                <button type="button" id="remove-salesforce-contact" class="btn btn-danger">Remove link</button>
-              </span>
-            <% end %>
-          </div>
-          <span class="help-block">
-            Paste a Salesforce Contact ID above and Save to link this user to it.
-            <% if @user.salesforce_contact_id.present? %>
-              "Remove link" saves this whole page, not just the link.
-            <% end %>
-          </span>
+          <%= f.text_field :salesforce_contact_id,
+                           value: params[:user].try(:[], :salesforce_contact_id),
+                           placeholder: 'Paste a Salesforce Contact ID',
+                           class: "form-control" %>
         </div>
       </div>
 
@@ -447,64 +279,66 @@
     <div class="panel-body">
 
       <div class="form-group">
-        <%= f.label :apps, class: "col-sm-2 control-label" %>
-        <ul id="application-users-list" class="col-sm-10 form-control-static">
-        <% @user.application_users.includes(:application).each_with_index do |app_user, index| %>
-          <% tutor_url = if app_user.application.name == "OpenStax Tutor"
-               begin
-                 uri = URI.parse(app_user.application.redirect_uri.split.first)
-                 uri.path = "/admin/users/info"
-                 uri.query = "openstax_uid=#{@user.id}"
-                 uri.to_s
-               rescue StandardError
-                 nil
-               end
-             end %>
-          <%= render 'application_user', application: app_user.application,
-                                         roles: app_user.roles, index: index, tutor_url: tutor_url %>
-        <% end %>
-        </ul>
-      </div>
-
-      <div class="form-group">
-        <div class="col-sm-2"></div>
-        <div class="col-sm-8">
-          <% Doorkeeper::Application.order(:name).each do |application| %>
-            <template id="application-user-template-<%= application.id %>">
-              <%= render 'application_user', application: application, roles: [],
-                                             index: '__INDEX__', tutor_url: nil %>
-            </template>
+        <div class="col-sm-2 control-label">Apps</div>
+        <div class="col-sm-10">
+          <table id="application-users-list" class="table table-condensed">
+            <thead>
+              <tr>
+                <th scope="col">App</th>
+                <th scope="col">Roles</th>
+                <th scope="col"><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <% admin_user_application_rows(@user).each_with_index do |row, index| %>
+                <%= render 'application_row', index: index, application: row[:application], roles: row[:roles],
+                                              tutor_url: admin_tutor_user_info_url(row[:application], @user) %>
+              <% end %>
+            </tbody>
+          </table>
+          <% applications = Doorkeeper::Application.order(:name).to_a %>
+          <% applications.each do |application| %>
+            <template id="application-row-template-<%= application.id %>"><%= render 'application_row', index: 'INDEX', application: application, roles: [], tutor_url: nil %></template>
           <% end %>
-          <%= f.select nil, Doorkeeper::Application.order(:name).pluck(:name, :id), {include_blank: true, selected: nil},
-                      {name: nil, id: 'add-application-select', class: "form-control",
-                       onchange: 'applicationOnChange()'} %>
-        </div>
-        <div class="col-sm-2">
-          <%= button_tag 'Add Application', id: 'add-application',
-                                            class: 'btn btn-primary',
-                                            disabled: true,
-                                            onclick: 'applicationOnClick(event)'
-          %>
+
+          <div class="input-group">
+            <%= select_tag nil, options_for_select(applications.map { |application| [application.name, application.id] }),
+                           include_blank: 'Choose an app to add', id: 'add-application-select',
+                           class: 'form-control', aria: {label: 'App to add'}, autocomplete: 'off' %>
+            <span class="input-group-btn">
+              <button type="button" id="add-application" class="btn btn-default" disabled>Add app</button>
+            </span>
+          </div>
         </div>
       </div>
 
       <% if @user.external_uuids.any? %>
       <div class="form-group">
-        <%= f.label :trusted_launch_user, 'Legacy External authentications?', class: "col-sm-2 control-label" %>
-        <div class="col-sm-10">
+        <div class="col-sm-offset-2 col-sm-10">
           <div class="checkbox">
-            <%= f.check_box :keep_external_uuids, checked: true, style: 'margin-left: 0px'  %>
-            <i style="margin-left: 1rem">(Unchecking will remove all links between this account and external systems such as LMS)</i>
+            <%= f.label :keep_external_uuids do %>
+              <%= f.check_box :keep_external_uuids, checked: params.dig(:user, :keep_external_uuids) != '0' %>
+              Legacy External authentications?
+            <% end %>
+            <span class="help-block">Unchecking removes all links between this account and external systems such as an LMS.</span>
           </div>
         </div>
       </div>
       <% end %>
 
-    </div>
-  </div>
+      <div class="form-group">
+        <div class="col-sm-offset-2 col-sm-10">
+          <div class="checkbox">
+            <%= f.label :is_test do %><%= f.check_box :is_test %> Test user<% end %>
+          </div>
+          <div class="checkbox">
+            <%= f.label :is_administrator do %><%= f.check_box :is_administrator %> Administrator<% end %>
+            <span class="help-block">Administrators can see and change every account in this console.</span>
+          </div>
+        </div>
+      </div>
 
-  <div class="user-details-save-bar">
-    <%= f.submit 'Save', class: 'btn btn-primary' %>
+    </div>
   </div>
 <% end %>
 
@@ -513,26 +347,16 @@
   <div class="panel-heading"><h3 class="panel-title">External IDs</h3></div>
   <div class="panel-body">
     <% @user.external_ids.each do |external_id| %>
-      <div class="form-group" style="overflow: auto">
-        <%= label_tag(
-          "external_id_#{external_id.id}".to_sym,
-          external_id.external_id,
-          class: "col-sm-6 control-label"
+      <div class="user-external-id">
+        <span class="user-external-id__value"><%= external_id.external_id %></span>
+        <%= button_to(
+          'Remove',
+          admin_external_id_path(external_id),
+          class: 'btn btn-default btn-sm',
+          data: {confirm: "Are you sure you want to remove external id #{external_id.external_id}?"},
+          disabled: @user.contact_infos.empty?,
+          method: :delete
         ) %>
-
-        <div class="col-sm-6">
-          <%= button_to(
-            'Remove',
-            admin_external_id_path(external_id),
-            class: 'btn btn-danger',
-            data: {
-              confirm: "Are you sure you want to remove external id #{external_id.external_id}?",
-              disable_with: 'Removing...'
-            },
-            disabled: @user.contact_infos.empty?,
-            method: :delete
-          ) %>
-        </div>
       </div>
     <% end %>
   </div>
@@ -543,14 +367,16 @@
   <div class="panel-heading"><h3 class="panel-title">Danger zone</h3></div>
   <div class="panel-body">
     <p>De-identifying a user account permanently removes all authentications, external ids, and PII from it. This cannot be undone.</p>
-    <%= link_to('De-identify User Account',
-                soft_delete_admin_user_path(@user),
-                        class: 'btn btn-danger',
-                        data: {
-                          confirm: 'Are you sure you want to completely destroy this user account? This is irreversible!',
-                          disable_with: 'Destroying...'
-                        },
-                        method: :delete)
-          %>
+    <%= link_to 'De-identify User Account', soft_delete_admin_user_path(@user),
+                method: :delete,
+                class: 'btn btn-danger',
+                data: {confirm: 'Are you sure you want to completely destroy this user account? This is irreversible!'} %>
   </div>
+</div>
+
+<%# Last on the page, outside the form, so it stays stuck to the bottom of the window all the way down. %>
+<div class="user-details-save-bar">
+  <span class="user-details-save-bar__status" role="status">No unsaved changes</span>
+  <%= submit_tag 'Save changes', name: nil, form: 'admin-user-form', class: 'btn btn-primary btn-lg',
+                                 data: {disable_with: false} %>
 </div>

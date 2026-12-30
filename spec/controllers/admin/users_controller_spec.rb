@@ -35,6 +35,17 @@ describe Admin::UsersController, type: :controller do
       expect(user.identity.authenticate('si4eeSai')).to eq user.identity
     end
 
+    it 'leaves the cookie opt-out and KIP flag alone' do
+      user.update!(opt_out_of_cookies: true, is_kip: true)
+
+      put :update, params: { id: user.id, user: { first_name: 'Malik' } }
+
+      user.reload
+      expect(user.first_name).to eq 'Malik'
+      expect(user.opt_out_of_cookies).to be true
+      expect(user.is_kip).to be true
+    end
+
     it 'sends educator_faculty_status_changed once with source admin' do
       allow(OXPosthog).to receive(:log)
 
