@@ -13,6 +13,7 @@ describe 'the educator verification to lead pipeline', type: :routine do
 
   before do
     stub_sentry
+    allow(Settings::Salesforce).to receive(:push_leads_enabled).and_return(true)
     allow(OpenStax::Salesforce::Remote::School).to receive(:find_by)
       .with(name: 'Find Me A Home').and_return(OpenStruct.new(id: 'SF_SCHOOL_HOME'))
     allow(lead_class).to receive(:sfdc_client).and_return(client)

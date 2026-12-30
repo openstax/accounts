@@ -5,7 +5,7 @@ feature 'User updates profile', js: true do
 
   before(:each) do
     mock_current_user(user)
-    visit '/i/profile'
+    visit account_profile_path
   end
 
   describe 'Updating name' do
@@ -17,7 +17,7 @@ feature 'User updates profile', js: true do
       fill_in 'first_name', with: 'testuser'
       screenshot!
       find('.glyphicon-ok').click
-      expect(page).to have_button('testuser')
+      expect(page).to have_content('testuser')
       screenshot!
     end
 
@@ -46,7 +46,7 @@ feature 'User updates profile', js: true do
       find('.school-autocomplete-results li', text: 'Rice University', match: :first).click
       find('.glyphicon-ok').click
 
-      expect(page).to have_button('Rice University')
+      expect(page).to have_css('#profile-school-field .account-profile__text', text: 'Rice University')
       screenshot!
     end
 
@@ -58,7 +58,7 @@ feature 'User updates profile', js: true do
       find('.school-autocomplete-use-as-entered').click
       find('.glyphicon-ok').click
 
-      expect(page).to have_button('Hogwarts Academy')
+      expect(page).to have_css('#profile-school-field .account-profile__text', text: 'Hogwarts Academy')
       screenshot!
     end
 
@@ -90,7 +90,8 @@ feature 'User updates profile', js: true do
         role: :instructor, salesforce_contact_id: '003CONTACT',
         school: current, self_reported_school: current.name
       )
-      visit '/i/profile'
+      stub_sfapi_adoptions(user)
+      visit account_profile_path
     end
 
     scenario 'sees that a school change is waiting for review' do
@@ -105,7 +106,7 @@ feature 'User updates profile', js: true do
                'Until we finish, the school on file for you is Houston City College.'
       expect(page).to have_text(notice)
 
-      visit '/i/profile'
+      visit account_profile_path
       expect(page).to have_text(notice)
       screenshot!
     end

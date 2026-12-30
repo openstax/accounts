@@ -28,6 +28,11 @@ module Newflow
 
     def exec(user:)
       return unless user
+      # Self-learners have no course/school affiliation to report and must never
+      # inflate student adoption/lead counts in Salesforce. Belt-and-suspenders:
+      # no current caller pushes leads for this role, but guard here too in case
+      # a future caller (e.g. an admin action) invokes this routine directly.
+      return if user.self_learner?
 
       status.set_job_name(self.class.name)
       status.set_job_args(user: user.to_global_id.to_s)
@@ -69,24 +74,18 @@ module Newflow
       end
 
       # A user with a Contact gets their profile written there; a lead is never created
-      # beside a Contact.
+      # beside a Contact. `find` returns nil for a Contact that is gone and raises when the
+      # lookup fails, so an error here must reach the caller, never fall through to a new lead.
       if lead.nil? && contact_id.present?
-        begin
-          contact = OpenStax::Salesforce::Remote::Contact.find(contact_id)
-          if contact
-            SecurityLog.create!(
-              user: user,
-              event_type: :user_already_has_contact_not_creating_lead,
-              event_data: { contact_id: contact_id }
-            )
-            update_contact(contact, user, sf_role, sf_position, adoption_json)
-            return
-          end
-        rescue StandardError => e
-          # Contact not found, proceed with lead creation
-          Sentry.capture_message(
-            "Salesforce contact ID #{contact_id} not found for user #{user.id}, will create lead. Error: #{e.class.name}: #{e.message}"
+        contact = OpenStax::Salesforce::Remote::Contact.find(contact_id)
+        if contact
+          SecurityLog.create!(
+            user: user,
+            event_type: :user_already_has_contact_not_creating_lead,
+            event_data: { contact_id: contact_id }
           )
+          update_contact(contact, user, sf_role, sf_position, adoption_json)
+          return
         end
       end
 

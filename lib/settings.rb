@@ -155,6 +155,8 @@ module Settings
       field :students_linked_through, type: :string, default: ''
       field :push_incomplete_signup_leads_enabled, type: :boolean, default: false
       field :minimum_recaptcha_score, type: :float, default: 0.2
+      field :push_adoption_reports_enabled, type: :boolean, default: false
+      field :push_book_interest_enabled, type: :boolean, default: false
     end
 
     mattr_accessor :store
