@@ -3,7 +3,15 @@
 
 <% @page_header = capture do %>
   <%= @user.name %> <small>#<%= @user.id %></small>
-  <%= link_to 'Back to search', admin_users_path, class: 'btn btn-default btn-sm pull-right' %>
+  <span class="user-details-actions">
+    <%= link_to 'Sign in as user', become_admin_user_path(@user),
+                method: :post,
+                class: 'btn btn-default btn-sm',
+                data: {confirm: "Log in as user #{@user.id}, #{@user.full_name || '(no name)'}?"} %>
+    <%= link_to 'Security log', admin_security_log_path(search: { query: "user_id:#{@user.id}" }),
+                class: 'btn btn-default btn-sm' %>
+    <%= link_to 'Back to search', admin_users_path, class: 'btn btn-default btn-sm' %>
+  </span>
 <% end %>
 
 <%= render 'form' %>
