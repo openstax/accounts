@@ -136,6 +136,7 @@ class SecurityLog < ApplicationRecord
     salesforce_record_unlinked
     signup_email_resent
     signup_email_changed
+    consent_preferences_updated_by_admin
   ]
 
   json_serialize :event_data, Hash

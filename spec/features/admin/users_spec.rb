@@ -118,6 +118,44 @@ feature 'Admin user pages', js: true do
         expect(page).to have_content('No preferences recorded')
       end
 
+      it 'changes cookie preferences only after Change is clicked' do
+        visit "/admin/users/#{@target_user.id}/edit"
+        expect(page).to have_no_field('Advertisement')
+
+        find('#change-consent-preferences').click
+        expect(page).to have_field('Analytics', checked: true)
+        uncheck 'Analytics'
+        click_button 'Cancel change'
+        expect(page).to have_css('.user-details-save-bar', text: 'No unsaved changes')
+
+        find('#change-consent-preferences').click
+        expect(page).to have_field('Analytics', checked: true)
+        uncheck 'Analytics'
+        check 'Advertisement'
+        page.save_screenshot(ENV['CONSENT_SHOT']) if ENV['CONSENT_SHOT']
+        click_button 'Save changes'
+
+        expect(page).to have_content('successfully updated')
+        expect(page).to have_content('Accepted: Necessary, Functional, Advertisement')
+        expect(page).to have_content('Rejected: Analytics, Performance, Other')
+      end
+
+      it 'goes back to the recorded cookie preferences on cancel after a refused save' do
+        visit "/admin/users/#{@target_user.id}/edit"
+        find('#change-consent-preferences').click
+        uncheck 'Analytics'
+        fill_in 'Set new password', with: 'short'
+        click_button 'Save changes'
+
+        expect(page).to have_content('Failed to change password')
+        expect(page).to have_field('Analytics', checked: false)
+
+        click_button 'Cancel change'
+        expect(page).to have_content('Accepted: Necessary, Analytics, Functional')
+        find('#change-consent-preferences').click
+        expect(page).to have_field('Analytics', checked: true)
+      end
+
       context 'with a SheerID verification' do
         let!(:verification) do
           FactoryBot.create(:sheerid_verification,

@@ -1,0 +1,42 @@
+<% consent = @user.consent_preferences.is_a?(Hash) ? @user.consent_preferences : {} %>
+<% accepted = Array(consent['accepted']) %>
+<% rejected = Array(consent['rejected']) %>
+<% submitted = params.dig(:user, :consent_preferences) %>
+
+<div id="consent-preferences-current" class="<%= 'hidden' if submitted %>">
+  <% if accepted.blank? && rejected.blank? %>
+    No preferences recorded
+  <% else %>
+    <strong>Accepted:</strong>
+    <%= accepted.any? ? accepted.map { |v| v.to_s.humanize }.join(', ') : 'None' %>
+    <br>
+    <strong>Rejected:</strong>
+    <%= rejected.any? ? rejected.map { |v| v.to_s.humanize }.join(', ') : 'None' %>
+  <% end %>
+  <button type="button" id="change-consent-preferences" class="btn btn-default btn-xs"
+          aria-label="Change cookie preferences">Change</button>
+</div>
+
+<%= content_tag :fieldset, id: 'consent-preferences-fields', disabled: submitted.nil?,
+                           class: ('hidden' unless submitted) do %>
+  <legend class="sr-only">Cookie categories the user accepts</legend>
+  <div class="checkbox">
+    <label><input type="checkbox" checked disabled> Necessary (always on)</label>
+  </div>
+  <% User::OPTIONAL_CONSENT_CATEGORIES.each do |category| %>
+    <% checked = submitted ? submitted[category] == '1' : accepted.include?(category) %>
+    <div class="checkbox">
+      <label>
+        <%= hidden_field_tag "user[consent_preferences][#{category}]", '0', id: nil %>
+        <%= check_box_tag "user[consent_preferences][#{category}]", '1', checked, id: "consent_#{category}",
+                          data: {recorded: accepted.include?(category)} %>
+        <%= category.humanize %>
+      </label>
+    </div>
+  <% end %>
+  <span class="help-block">
+    Change these only when the user asks you to. The change is logged.
+    It reaches their browser the next time they load an OpenStax page while signed in.
+  </span>
+  <button type="button" id="cancel-consent-preferences" class="btn btn-default btn-xs">Cancel change</button>
+<% end %>

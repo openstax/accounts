@@ -8,13 +8,18 @@
     var $form = $(form);
     var $saveBar = $('.user-details-save-bar');
     var $status = $saveBar.find('.user-details-save-bar__status');
-    var savedState = $form.serialize();
+    var savedState = serializeForm();
     // The page re-rendered after a failed save shows values the database doesn't have.
     var saveFailed = $form.data('save-failed') === true;
     var submitting = false;
 
+    // This jQuery's serialize() includes fields in a disabled fieldset; FormData is what the browser submits.
+    function serializeForm() {
+      return new URLSearchParams(new FormData(form)).toString();
+    }
+
     function hasUnsavedChanges() {
-      return saveFailed || $form.serialize() !== savedState;
+      return saveFailed || serializeForm() !== savedState;
     }
 
     function refreshSaveBar() {
@@ -47,6 +52,29 @@
       }
       $('#user_salesforce_contact_id').val('remove');
       $form.trigger('submit');
+    });
+
+    var $consentFields = $('#consent-preferences-fields');
+
+    // A disabled fieldset isn't submitted, which tells the server to leave the preferences alone.
+    function editConsent(editing) {
+      $consentFields.prop('disabled', !editing).toggleClass('hidden', !editing);
+      $('#consent-preferences-current').toggleClass('hidden', editing);
+      refreshSaveBar();
+    }
+
+    $('#change-consent-preferences').on('click', function() {
+      editConsent(true);
+      $consentFields.find('input:not(:disabled):checkbox').first().trigger('focus');
+    });
+
+    $('#cancel-consent-preferences').on('click', function() {
+      // After a refused save, defaultChecked is the refused choice.
+      $consentFields.find('[data-recorded]').each(function() {
+        this.checked = this.getAttribute('data-recorded') === 'true';
+      });
+      editConsent(false);
+      $('#change-consent-preferences').trigger('focus');
     });
 
     var $applications = $('#application-users-list');
