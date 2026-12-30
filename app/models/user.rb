@@ -62,6 +62,9 @@ class User < ApplicationRecord
     salesforce_contact_pushed_external_id
   ].freeze
 
+  # CookieYes categories, in the order it reports them. "necessary" can't be declined.
+  OPTIONAL_CONSENT_CATEGORIES = %w[functional analytics performance advertisement other].freeze
+
   enum(faculty_status: VALID_FACULTY_STATUSES)
   enum(role: VALID_ROLES)
   enum(using_openstax_how: VALID_USING_OPENSTAX_HOW)
