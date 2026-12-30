@@ -99,7 +99,7 @@ feature 'Admin user pages', js: true do
         end
 
         select '<i>Picked</i> App', from: 'add-application-select'
-        click_button 'Add Application'
+        click_button 'Add app'
 
         within('#application-users-list') do
           expect(page).to have_text('<i>Picked</i> App')
@@ -144,6 +144,44 @@ feature 'Admin user pages', js: true do
         visit "/admin/users/#{@target_user.id}/edit"
 
         expect(page).to have_content('No preferences recorded')
+      end
+
+      it 'changes cookie preferences only after Change is clicked' do
+        visit "/admin/users/#{@target_user.id}/edit"
+        expect(page).to have_no_field('Advertisement')
+
+        find('#change-consent-preferences').click
+        expect(page).to have_field('Analytics', checked: true)
+        uncheck 'Analytics'
+        click_button 'Cancel change'
+        expect(page).to have_css('.user-details-save-bar', text: 'No unsaved changes')
+
+        find('#change-consent-preferences').click
+        expect(page).to have_field('Analytics', checked: true)
+        uncheck 'Analytics'
+        check 'Advertisement'
+        page.save_screenshot(ENV['CONSENT_SHOT']) if ENV['CONSENT_SHOT']
+        click_button 'Save changes'
+
+        expect(page).to have_content('successfully updated')
+        expect(page).to have_content('Accepted: Necessary, Functional, Advertisement')
+        expect(page).to have_content('Rejected: Analytics, Performance, Other')
+      end
+
+      it 'goes back to the recorded cookie preferences on cancel after a refused save' do
+        visit "/admin/users/#{@target_user.id}/edit"
+        find('#change-consent-preferences').click
+        uncheck 'Analytics'
+        fill_in 'Set new password', with: 'short'
+        click_button 'Save changes'
+
+        expect(page).to have_content('Failed to change password')
+        expect(page).to have_field('Analytics', checked: false)
+
+        click_button 'Cancel change'
+        expect(page).to have_content('Accepted: Necessary, Analytics, Functional')
+        find('#change-consent-preferences').click
+        expect(page).to have_field('Analytics', checked: true)
       end
 
       context 'with a SheerID verification' do
@@ -193,6 +231,99 @@ feature 'Admin user pages', js: true do
           expect(page).to have_text('No webhook received yet')
           expect(page).to have_no_css('.sheerid-verification summary')
         end
+      end
+
+      it 'says when there are unsaved changes and saves them from the bar' do
+        visit "/admin/users/#{@target_user.id}/edit"
+        expect(page).to have_css('.user-details-save-bar', text: 'No unsaved changes')
+
+        fill_in 'First name', with: 'Malik'
+        expect(page).to have_css('.user-details-save-bar.is-unsaved', text: 'You have unsaved changes')
+
+        fill_in 'First name', with: @target_user.first_name
+        expect(page).to have_css('.user-details-save-bar', text: 'No unsaved changes')
+
+        fill_in 'First name', with: 'Malik'
+        click_button 'Save changes'
+
+        expect(page).to have_content('successfully updated')
+        expect(page).to have_css('.user-details-save-bar', text: 'No unsaved changes')
+        expect(@target_user.reload.first_name).to eq 'Malik'
+      end
+
+      it 'keeps the save bar in view at the top and the bottom of the page' do
+        visit "/admin/users/#{@target_user.id}/edit"
+
+        ['0', 'document.documentElement.scrollHeight'].each do |position|
+          page.execute_script("window.scrollTo(0, #{position})")
+          in_view = page.evaluate_script(<<~JS)
+            (function() {
+              var box = document.querySelector('.user-details-save-bar').getBoundingClientRect();
+              return box.top >= 0 && box.bottom <= window.innerHeight + 1;
+            })()
+          JS
+          expect(in_view).to be true
+        end
+      end
+
+      it 'keeps the other edits and stays unsaved when the save is refused' do
+        FactoryBot.create(:email_address, value: 'taken@example.org')
+        visit "/admin/users/#{@target_user.id}/edit"
+
+        select 'Administrator', from: 'Self-reported role'
+        fill_in 'Self-reported school', with: 'Somewhere College'
+        fill_in 'Add email address', with: 'taken@example.org'
+        click_button 'Save changes'
+
+        expect(page).to have_content('Failed to add new email address')
+        expect(page).to have_css('.user-details-save-bar.is-unsaved')
+        expect(page).to have_select('Self-reported role', selected: 'Administrator')
+        expect(page).to have_field('Self-reported school', with: 'Somewhere College')
+
+        fill_in 'Add email address', with: ''
+        click_button 'Save changes'
+
+        expect(page).to have_content('successfully updated')
+        expect(@target_user.reload).to be_administrator
+        expect(@target_user.self_reported_school).to eq 'Somewhere College'
+      end
+
+      it 'adds, edits and removes apps' do
+        old_app = FactoryBot.create(:doorkeeper_application, name: 'Old App')
+        new_app = FactoryBot.create(:doorkeeper_application, name: %q(New "App" <b>))
+        FactoryBot.create(:application_user, user: @target_user, application: old_app, roles: ['admin'])
+        visit "/admin/users/#{@target_user.id}/edit"
+
+        old_row = find('.application-user', text: 'Old App')
+        expect(old_row.find('input[type="text"]').value).to eq 'admin'
+        accept_confirm { old_row.click_button 'Remove' }
+        expect(page).to have_no_css('.application-user')
+
+        select new_app.name, from: 'add-application-select'
+        click_button 'Add app'
+        find('.application-user input[type="text"]').set('editor, viewer')
+        click_button 'Save changes'
+
+        expect(page).to have_content('successfully updated')
+        expect(page).to have_css('.application-user', text: new_app.name)
+        expect(find('.application-user input[type="text"]').value).to eq 'editor, viewer'
+        app_users = @target_user.reload.application_users
+        expect(app_users.map(&:application)).to eq [new_app]
+        expect(app_users.first.roles).to eq %w[editor viewer]
+      end
+
+      it 'confirms an email address in place' do
+        email = FactoryBot.create(:email_address, user: @target_user, value: 'new@example.org',
+                                                  verified: false)
+        visit "/admin/users/#{@target_user.id}/edit"
+
+        row = find('.admin-email', text: 'new@example.org')
+        expect(row).to have_text('Not confirmed')
+        accept_confirm { row.click_link 'Mark this email address as confirmed' }
+
+        expect(row).to have_css('.label-success', text: 'Confirmed')
+        expect(row).to have_no_text('Confirmation PIN')
+        expect(email.reload).to be_verified
       end
 
       it 'can remove a linked Salesforce contact with the Remove link control' do

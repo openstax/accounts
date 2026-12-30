@@ -35,6 +35,17 @@ describe Admin::UsersController, type: :controller do
       expect(user.identity.authenticate('si4eeSai')).to eq user.identity
     end
 
+    it 'leaves the cookie opt-out and KIP flag alone' do
+      user.update!(opt_out_of_cookies: true, is_kip: true)
+
+      put :update, params: { id: user.id, user: { first_name: 'Malik' } }
+
+      user.reload
+      expect(user.first_name).to eq 'Malik'
+      expect(user.opt_out_of_cookies).to be true
+      expect(user.is_kip).to be true
+    end
+
     it 'sends educator_faculty_status_changed once with source admin' do
       allow(OXPosthog).to receive(:log)
 
@@ -44,6 +55,49 @@ describe Admin::UsersController, type: :controller do
         user, 'educator_faculty_status_changed',
         from: User::NO_FACULTY_INFO, to: User::REJECTED_FACULTY, source: 'admin'
       )
+    end
+  end
+
+  describe 'PUT #update cookie preferences' do
+    let(:all_off) { User::OPTIONAL_CONSENT_CATEGORIES.index_with('0') }
+    let(:log) { SecurityLog.consent_preferences_updated_by_admin }
+
+    it 'saves the choices and logs the old and new values against the user' do
+      old_preferences = user.reload.consent_preferences
+
+      put :update, params: {
+        id: user.id, user: { consent_preferences: all_off.merge('analytics' => '1', 'bogus' => '1') }
+      }
+
+      new_preferences = {
+        'accepted' => %w[necessary analytics],
+        'rejected' => %w[functional performance advertisement other]
+      }
+      expect(user.reload.consent_preferences).to eq new_preferences
+      expect(log.count).to eq 1
+      expect(log.first.user).to eq user
+      expect(log.first.event_data).to include(
+        'admin_id' => admin.id, 'old_preferences' => old_preferences, 'new_preferences' => new_preferences
+      )
+    end
+
+    it 'leaves them alone when the form does not send them' do
+      user.update!(consent_preferences: nil)
+
+      put :update, params: { id: user.id, user: { first_name: 'Malik' } }
+
+      expect(user.reload.consent_preferences).to be_nil
+      expect(log).to be_empty
+    end
+
+    it 'logs nothing when the choices are the ones already recorded' do
+      user.update!(consent_preferences: {
+        accepted: ['necessary'], rejected: User::OPTIONAL_CONSENT_CATEGORIES
+      })
+
+      put :update, params: { id: user.id, user: { consent_preferences: all_off } }
+
+      expect(log).to be_empty
     end
   end
 
@@ -110,6 +164,24 @@ describe Admin::UsersController, type: :controller do
       expect_edit_page_with "Can't find a Salesforce contact"
       expect(user.reload.email_addresses).to be_empty
       expect(Capybara.string(response.body)).not_to have_css('li', text: 'malik@example.org')
+    end
+
+    it 'shows the recorded cookie preferences when a later failed step rolled back new ones' do
+      allow(UpdateSelfReportedSchool).to receive(:call)
+        .and_return(double(errors: [double(translate: 'no such school')]))
+
+      put :update, params: {
+        id: user.id,
+        user: {
+          consent_preferences: User::OPTIONAL_CONSENT_CATEGORIES.index_with('0'),
+          self_reported_school: 'Rice University'
+        }
+      }
+
+      expect_edit_page_with 'Failed to update self-reported school'
+      expect(Capybara.string(response.body).find('#consent-preferences-current').text.squish)
+        .to include('Accepted: Necessary, Analytics, Functional')
+      expect(SecurityLog.consent_preferences_updated_by_admin).to be_empty
     end
 
     it 'still offers to remove external uuids that a later failed step rolled back' do

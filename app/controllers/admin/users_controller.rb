@@ -30,6 +30,8 @@ module Admin
             @user.email_addresses.reset
             @user.contact_infos.reset
             @user.external_uuids.reset
+            @user.consent_preferences = User.where(id: @user.id).pick(:consent_preferences)
+            restore_submitted_choices
             render action: "edit"
           end
         end
@@ -69,6 +71,14 @@ module Admin
       @user = User.find(params[:id])
     end
 
+    # The steps before update_user can fail first, and the re-rendered form would
+    # then show the old values, which the next Save would write.
+    def restore_submitted_choices
+      @user.assign_attributes(
+        params.require(:user).permit(:role, :faculty_status, :school_type, :is_administrator, :is_test)
+      )
+    end
+
     # A failed step rolls back the steps before it, so a rejected email can't
     # leave a new password saved. Returns nil when it rolled back.
     def apply_update
@@ -78,6 +88,7 @@ module Admin
       User.transaction do
         raise ActiveRecord::Rollback unless change_user_password && add_email_to_user &&
                                             change_salesforce_contact && update_user &&
+                                            update_consent_preferences &&
                                             update_self_reported_school
 
         @user.touch if @user.updated_at == old_updated_at
@@ -146,6 +157,24 @@ module Admin
       false
     end
 
+    # The fields are only submitted after "Change" is clicked, so an ordinary save
+    # can't record a choice nobody made or overwrite one the user just made.
+    def update_consent_preferences
+      submitted = params[:user][:consent_preferences]
+      return true if submitted.blank?
+
+      accepted, rejected = User::OPTIONAL_CONSENT_CATEGORIES.partition { |name| submitted[name] == '1' }
+      old_preferences = @user.consent_preferences
+      new_preferences = { 'accepted' => ['necessary', *accepted], 'rejected' => rejected }
+      return true if new_preferences == old_preferences
+
+      @user.update!(consent_preferences: new_preferences)
+      security_log :consent_preferences_updated_by_admin,
+                   user: @user, admin_id: current_user.id, admin_username: current_user.username,
+                   old_preferences: old_preferences, new_preferences: new_preferences
+      true
+    end
+
     # The console's form always carries both fields; a request without them is
     # not an edit, and clearing a school here would push that to Salesforce.
     def update_self_reported_school
@@ -168,7 +197,6 @@ module Admin
     def update_user
       @user.is_administrator = params[:user][:is_administrator]
       @user.is_test = params[:user][:is_test]
-      @user.opt_out_of_cookies = params[:user][:opt_out_of_cookies]
       @user.role = params[:user][:role] if params[:user][:role]
       if params[:user][:faculty_status]
         @user.faculty_status_source = 'admin'
@@ -176,7 +204,6 @@ module Admin
       end
       @user.school_type = params[:user][:school_type] if params[:user][:school_type]
       @user.school_location = params[:user][:school_location] if params[:user][:school_location]
-      @user.is_kip = params[:user][:is_kip]
       if @user.external_uuids.any? && params[:user][:keep_external_uuids] == '0'
         @user.external_uuids.destroy_all
       end

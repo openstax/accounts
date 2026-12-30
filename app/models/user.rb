@@ -56,6 +56,9 @@ class User < ApplicationRecord
   DEFAULT_SCHOOL_TYPE = :unknown_school_type
   DEFAULT_SCHOOL_LOCATION = VALID_SCHOOL_LOCATIONS[0]
 
+  # CookieYes categories, in the order it reports them. "necessary" can't be declined.
+  OPTIONAL_CONSENT_CATEGORIES = %w[functional analytics performance advertisement other].freeze
+
   enum(faculty_status: VALID_FACULTY_STATUSES)
   enum(role: VALID_ROLES)
   enum(using_openstax_how: VALID_USING_OPENSTAX_HOW)

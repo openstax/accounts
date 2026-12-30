@@ -1,0 +1,13 @@
+<tr class="application-user" data-app-id="<%= application_id %>">
+  <th scope="row">
+    <input type="hidden" name="application_users[<%= index %>][application_id]" value="<%= application_id %>">
+    <span class="application-user__name"><%= name %></span>
+  </th>
+  <td>
+    <input type="text" class="form-control input-sm" name="application_users[<%= index %>][roles]"
+           value="<%= roles %>" placeholder="No roles" aria-label="Roles for <%= name %>">
+  </td>
+  <td class="application-user__actions">
+    <button type="button" class="btn btn-default btn-sm remove-application" aria-label="Remove <%= name %>">Remove</button>
+  </td>
+</tr>
