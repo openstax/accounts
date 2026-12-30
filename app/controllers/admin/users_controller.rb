@@ -30,6 +30,7 @@ module Admin
             @user.email_addresses.reset
             @user.contact_infos.reset
             @user.external_uuids.reset
+            @user.consent_preferences = User.where(id: @user.id).pick(:consent_preferences)
             restore_submitted_choices
             render action: "edit"
           end
@@ -87,6 +88,7 @@ module Admin
       User.transaction do
         raise ActiveRecord::Rollback unless change_user_password && add_email_to_user &&
                                             change_salesforce_contact && update_user &&
+                                            update_consent_preferences &&
                                             update_self_reported_school
 
         @user.touch if @user.updated_at == old_updated_at
@@ -153,6 +155,24 @@ module Admin
 
       # if haven't returned yet, either exploded or contact was `nil` (not found)
       false
+    end
+
+    # The fields are only submitted after "Change" is clicked, so an ordinary save
+    # can't record a choice nobody made or overwrite one the user just made.
+    def update_consent_preferences
+      submitted = params[:user][:consent_preferences]
+      return true if submitted.blank?
+
+      accepted, rejected = User::OPTIONAL_CONSENT_CATEGORIES.partition { |name| submitted[name] == '1' }
+      old_preferences = @user.consent_preferences
+      new_preferences = { 'accepted' => ['necessary', *accepted], 'rejected' => rejected }
+      return true if new_preferences == old_preferences
+
+      @user.update!(consent_preferences: new_preferences)
+      security_log :consent_preferences_updated_by_admin,
+                   user: @user, admin_id: current_user.id, admin_username: current_user.username,
+                   old_preferences: old_preferences, new_preferences: new_preferences
+      true
     end
 
     # The console's form always carries both fields; a request without them is
