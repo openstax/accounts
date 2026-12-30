@@ -1,7 +1,7 @@
 require 'rails_helper'
 
 describe 'device ID tracking', type: :request, api: true, version: :v1 do
-  let(:uuid_regex) { /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/ }
+  let(:uuid_regex) { /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/ }
 
   let!(:user) do
     FactoryBot.create :user_with_emails,
@@ -45,6 +45,12 @@ describe 'device ID tracking', type: :request, api: true, version: :v1 do
         expect(response.cookies["oxdid"]).to match(uuid_regex)
       end
     end
+  end
+
+  it "replaces an ID with extra content on another line" do
+    cookies["oxdid"] = "#{SecureRandom.uuid}\nfoo"
+    api_get "/api/user"
+    expect(response.cookies["oxdid"]).to match(uuid_regex)
   end
 
   it "expires the cookie after 13 months" do
