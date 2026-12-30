@@ -232,7 +232,7 @@ The app behavior changes depending on the value of these parameters.
 Short for "signed parameters", requests that arrive with a valid `sp` parameter may force Accounts to automatically log in a user with the given ID ("valid" meaning signed by a `Doorkeeper::Application` configured in Accounts). Or, if no user found by the `uuid` parameter, then the signup form is pre-populated with the rest of the "signed parameters."
 
 ### `signup_at` parameter along with `client_id`, only on `/login` page
-When a request comes with both `signup_at` and `client_id` parameters in the login page, the **Sign up here** link points to `signup_at` which has to listed as a callback urls in the client (OAuth) application with ID equal to `client_id`.
+When a request comes with both `signup_at` and `client_id` parameters in the login page, the **Student** option on the signup page's role picker links to `signup_at`. The **Sign up** tab still opens the role picker, and the other roles are unchanged. On the legacy login page, the sign up link goes to `signup_at` directly. `signup_at` has to match one of the callback URLs of the client (OAuth) application with ID equal to `client_id`; otherwise it is ignored.
 
 For example:
 https://dev.accounts.openstax.org/login?signup_at=https://tutor-dev.openstax.org/signup&client_id=1234

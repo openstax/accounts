@@ -114,8 +114,9 @@ module Newflow
       end
     end
 
-    # Save (in the session) or clear the URL that the "Sign up" button in the FE points to.
-    # An app can pass `signup_at` so the "Sign up" button sends people to its own signup page.
+    # An app can pass `signup_at` with its `client_id` to send students to its own signup page.
+    # It replaces only the Student option on the role picker, and only when it matches one of the
+    # app's registered redirect URIs.
     def cache_alternate_signup_url
       set_alternate_signup_url(params[:signup_at])
     end

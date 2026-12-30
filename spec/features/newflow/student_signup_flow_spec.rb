@@ -91,7 +91,7 @@ module Newflow
     end
 
     example 'arriving from an OAuth app' do
-      app = create_oauth_application
+      app = create_application(skip_terms: true)
       visit_authorize_uri(app: app, params: { go: 'student_signup' })
       fill_in 'signup_first_name',	with: 'Sally'
       fill_in 'signup_last_name',	with: 'Port'
@@ -210,21 +210,6 @@ module Newflow
         screenshot!
         expect(page).to have_current_path(student_email_verification_form_path)
       end
-    end
-
-    def create_oauth_application
-      app = FactoryBot.create(:doorkeeper_application, skip_terms: true,
-                          can_access_private_user_data: true,
-                          can_skip_oauth_screen: true, name: 'An OAuth App')
-
-      # We want to provide a local "external" redirect uri so our specs aren't actually
-      # making HTTP calls against real external URLs like "example.com"
-      server = Capybara.current_session.try(:server)
-      redirect_uri = "http://#{server.host}:#{server.port}#{external_app_for_specs_path}"
-      app.update_column(:redirect_uri, redirect_uri)
-
-      FactoryBot.create(:doorkeeper_access_token, application: app, resource_owner_id: nil)
-      app
     end
   end
 end
