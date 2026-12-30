@@ -219,6 +219,45 @@ module Newflow
       end
     end
 
+    describe 'when Salesforce rejects the state' do
+      let(:mock_lead) { OpenStax::Salesforce::Remote::Lead.new(email: user.best_email_address_for_salesforce) }
+      let(:state_error) do
+        double(full_messages: [
+          "FIELD_INTEGRITY_EXCEPTION: There's a problem with this state" \
+          "\nRESPONSE: [{\"errorCode\":\"FIELD_INTEGRITY_EXCEPTION\",\"fields\":[\"State\"]}]"
+        ])
+      end
+
+      before do
+        user.update!(school: FactoryBot.create(:school, state: 'TX', country: 'United States'))
+        allow(OpenStax::Salesforce::Remote::Lead).to receive(:find_by).and_return(nil)
+        allow(OpenStax::Salesforce::Remote::Lead).to receive(:new).and_return(mock_lead)
+        allow(mock_lead).to receive(:id).and_return('SF_LEAD_STATE')
+        allow(mock_lead).to receive(:errors).and_return(state_error)
+      end
+
+      it 'saves the rest of the lead without it' do
+        states = []
+        allow(mock_lead).to receive(:save) { states << mock_lead.state; states.length > 1 }
+
+        described_class.call(user: user)
+
+        expect(states).to eq(['Texas', nil])
+        expect(mock_lead.country).to eq('United States')
+        expect(user.reload.salesforce_lead_id).to eq('SF_LEAD_STATE')
+        expect(Sentry).to have_received(:capture_message).once.with(/rejected state "Texas"/, level: :warning)
+      end
+
+      it 'reports a failure when the second save fails too' do
+        allow(mock_lead).to receive(:save).and_return(false)
+
+        described_class.call(user: user)
+
+        expect(mock_lead).to have_received(:save).twice
+        expect(Sentry).to have_received(:capture_message).with(/Salesforce lead save failed/)
+      end
+    end
+
     describe 'when user already has a contact' do
       let(:existing_contact) do
         contact = OpenStax::Salesforce::Remote::Contact.new(email: user.best_email_address_for_salesforce)
@@ -367,6 +406,23 @@ module Newflow
         described_class.call(user: user)
 
         expect(mock_lead.last_account_login_date).to be_nil
+      end
+    end
+
+    describe 'names longer than Salesforce allows' do
+      it 'cuts them to 40 and 80 characters on the lead' do
+        user.update!(first_name: 'a' * 64, last_name: 'b' * 90)
+        mock_lead = OpenStax::Salesforce::Remote::Lead.new
+        allow(OpenStax::Salesforce::Remote::Lead).to receive(:find_by).and_return(nil)
+        allow(OpenStax::Salesforce::Remote::Lead).to receive(:new).and_return(mock_lead)
+        allow(mock_lead).to receive(:save).and_return(true)
+        allow(mock_lead).to receive(:id).and_return('SF_LEAD_NAMES')
+
+        described_class.call(user: user)
+
+        expect(mock_lead.first_name).to eq('a' * 40)
+        expect(mock_lead.last_name).to eq('b' * 80)
+        expect(user.reload.first_name.length).to eq(64)
       end
     end
 

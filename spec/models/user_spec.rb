@@ -73,6 +73,35 @@ describe User, type: :model do
     expect(user.first_name).to eq "Mary-Ann"
   end
 
+  describe 'the school address sent to Salesforce' do
+    let(:user) { FactoryBot.create(:user, school: school, sheerid_reported_school: 'Bullsbrook College (Bullsbrook, WA)') }
+
+    def address
+      [user.most_accurate_school_city, user.most_accurate_school_state, user.most_accurate_school_country]
+    end
+
+    context 'with a matched school' do
+      let(:school) { FactoryBot.create(:school, city: 'Perth', state: '', country: 'Australia') }
+
+      it('is the address of the school') { expect(address).to eq(['Perth', '', 'Australia']) }
+    end
+
+    context 'with no school' do
+      let(:school) { nil }
+
+      it('leaves state and country unknown') { expect(address).to eq(['Bullsbrook', nil, nil]) }
+    end
+
+    context 'with the placeholder school' do
+      let(:school) { FactoryBot.create(:school, name: 'Find Me A Home', country: 'United Arab Emirates') }
+
+      it 'ignores it' do
+        expect(address).to eq(['Bullsbrook', nil, nil])
+        expect(user.most_accurate_school_name).to eq('Bullsbrook College')
+      end
+    end
+  end
+
   it 'allows accented and non-english characters in first and last name' do
     user = FactoryBot.create :user, last_name: "Maève"
     expect(user.last_name).to eq "Maève"
@@ -474,6 +503,28 @@ describe User, type: :model do
       allow(User).to receive(:where).and_raise(ActiveRecord::StatementInvalid)
 
       expect(user.claim_signup_done_capture!).to be false
+    end
+  end
+
+  describe '#claim_email_verified_capture!' do
+    subject!(:user) { FactoryBot.create(:user) }
+
+    it 'is claimable exactly once' do
+      expect(user.claim_email_verified_capture!).to be true
+      expect(user.reload.email_verified_captured_at).to be_present
+      expect(user.claim_email_verified_capture!).to be false
+    end
+
+    it 'does not use up the signup_done claim' do
+      user.claim_email_verified_capture!
+
+      expect(user.claim_signup_done_capture!).to be true
+    end
+
+    it 'returns false instead of raising when the write fails' do
+      allow(User).to receive(:where).and_raise(ActiveRecord::StatementInvalid)
+
+      expect(user.claim_email_verified_capture!).to be false
     end
   end
 

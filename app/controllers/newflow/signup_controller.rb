@@ -52,11 +52,11 @@ module Newflow
 
           if user.student?
             security_log(:student_verified_email, {user: user, message: "Student verified email."})
-            log_posthog(user, 'student_verified_email', { role: user.role })
+            log_posthog(user, 'student_verified_email', { role: user.role }) if user.claim_email_verified_capture!
             redirect_to signup_done_path
           else
             security_log(:educator_verified_email, {user: user, message: "Educator verified email."})
-            log_posthog(user, 'educator_verified_email', { role: user.role })
+            log_posthog(user, 'educator_verified_email', { role: user.role }) if user.claim_email_verified_capture!
             redirect_to(educator_sheerid_form_path)
           end
         },
@@ -86,6 +86,8 @@ module Newflow
 
     def resend_signup_email(verification_form_path:, posthog_event:)
       result = ResendSignupEmail.call(email_address: unverified_email_address)
+      # Shown beside the resend button instead of at the top of the card
+      flash[:message_placement] = 'resend'
 
       if result.errors.any?
         key = RESEND_FAILURE_MESSAGES.fetch(result.errors.first.code, :signup_email_resent_too_soon)

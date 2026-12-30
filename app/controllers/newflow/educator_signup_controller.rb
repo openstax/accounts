@@ -93,6 +93,7 @@ module Newflow
       @total_steps = 4
       @first_name = unverified_user.first_name
       @email = unverified_email_address.value
+      @resend_wait_seconds = ResendSignupEmail.seconds_until_allowed(unverified_email_address)
     end
 
     def educator_verify_email_by_pin
@@ -102,15 +103,17 @@ module Newflow
         success: lambda {
           @email = unverified_email_address.value
           clear_unverified_user
-          sign_in!(@handler_result.outputs.user)
+          user = @handler_result.outputs.user
+          sign_in!(user)
           security_log(:educator_verified_email, email:@email)
-          log_posthog(@handler_result.outputs.user, 'educator_verified_email', { role: @handler_result.outputs.user.role })
+          log_posthog(user, 'educator_verified_email', { role: user.role }) if user.claim_email_verified_capture!
           redirect_to(educator_sheerid_form_path)
         },
         failure: lambda {
           @total_steps = 4
           @first_name = unverified_user.first_name
           @email = unverified_email_address.value
+          @resend_wait_seconds = ResendSignupEmail.seconds_until_allowed(unverified_email_address)
           security_log(:educator_verify_email_failed, email: @email)
           log_posthog(unverified_user, 'educator_verified_email_failed', {
             role: unverified_user.role,

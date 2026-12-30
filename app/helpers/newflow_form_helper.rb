@@ -82,7 +82,7 @@ module NewflowFormHelper
                       onkeyup: onkeyup,
                       onkeydown: onkeydown,
                       disabled: disabled,
-                      'aria-described-by': described,
+                      'aria-describedby': [described, ("errors-for-#{name}" if errors_div.present?)].compact.join(' ').presence,
                       'aria-required': required,
                       'aria-errormessage': errors_div.present? ? "errors-for-#{name}" : nil,
                       'aria-invalid': errors_div.present? ? true : nil

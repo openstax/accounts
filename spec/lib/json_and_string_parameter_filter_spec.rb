@@ -70,6 +70,33 @@ describe JsonAndStringParameterFilter do
     })
   end
 
+  it 'accepts keys that parse as JSON but are not objects' do
+    params = { '0' => 'admin@example.com', '-1' => nil, '1' => { 'password' => 'Pa$$word' } }
+
+    expect(do_filter(params)).to eq(
+      '0' => '[FILTERED]', '-1' => nil, '1' => { 'password' => '[FILTERED]' }
+    )
+  end
+
+  {
+    '[{"password":"secret"}]' => '[{"password":"[FILTERED]"}]',
+    '[[{"password":"secret"}]]' => '[[{"password":"[FILTERED]"}]]',
+    '["admin@example.com","ok",1]' => '["[FILTERED]","ok",1]',
+    '{"users":[{"password":"secret","id":7}]}' => '{"users":[{"password":"[FILTERED]","id":7}]}',
+    '{"password":["one","two"]}' => '{"password":["[FILTERED]","[FILTERED]"]}'
+  }.each do |json, redacted|
+    it "filters #{json}" do
+      expect(do_filter(json => nil)).to eq(redacted => nil)
+    end
+  end
+
+  it 'filters lists in ordinary parameters' do
+    params = { 'user' => { 'emails' => ['admin@example.com'], 'tags' => ['ok'] } }
+
+    expect(do_filter(params)).to eq('user' => { 'emails' => ['[FILTERED]'], 'tags' => ['ok'] })
+    expect(params['user']['emails']).to eq(['admin@example.com'])
+  end
+
   it 'filters by value' do
     filtered_params = do_filter(params_3)
 

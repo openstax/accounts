@@ -140,6 +140,11 @@ class User < ApplicationRecord
 
   belongs_to :school, optional: true, inverse_of: :users
 
+  # No foreign key: UpdateSchoolSalesforceInfo deletes schools Salesforce no
+  # longer has, and a request must not block that. It repoints the request to the
+  # merge winner, or clears it when there is none. The name stays in self_reported_school.
+  belongs_to :requested_school, optional: true, class_name: 'School'
+
   belongs_to :source_application, optional: true,
              class_name: 'Doorkeeper::Application', foreign_key: :source_application_id
 
@@ -178,8 +183,42 @@ class User < ApplicationRecord
     OpenStax::Salesforce::Remote::Contact.find(salesforce_contact_id)
   end
 
+  # A Contact's school is Customer Experience's to change, and
+  # UpdateUserContactInfo copies it back here every few minutes.
+  def school_managed_in_salesforce?
+    !student? && salesforce_contact_id.present?
+  end
+
+  def school_change_pending?
+    school_change_requested_at.present?
+  end
+
+  def requested_school_name
+    return unless school_change_pending?
+
+    requested_school&.name || self_reported_school
+  end
+
+  # A blank School_Change_Requested__c only means "closed" on a Contact read
+  # after the push wrote this request to it.
+  def school_change_sent?(before:)
+    school_change_pushed_at.present? && school_change_pushed_at < before
+  end
+
+  # The School behind self_reported_school, which `school` is not while a
+  # change is waiting for review.
+  def self_reported_school_record
+    school_change_pending? ? requested_school : school
+  end
+
+  def clear_school_change_request
+    self.school_change_requested_at = nil
+    self.requested_school = nil
+    self.school_change_pushed_at = nil
+  end
+
   def most_accurate_school_name
-    return school.name if school.present? && school.name != 'Find Me A Home'
+    return matched_school.name if matched_school
 
     return SheeridAPI::SHEERID_REGEX.match(sheerid_reported_school)[1] \
       if sheerid_reported_school.present?
@@ -188,19 +227,19 @@ class User < ApplicationRecord
   end
 
   def most_accurate_school_city
-    return school.city if school.present?
+    return matched_school.city if matched_school
 
     SheeridAPI::SHEERID_REGEX.match(sheerid_reported_school)[2] if sheerid_reported_school.present?
   end
 
+  # State and country come from a matched school only. SheerID's "(City, WA)" doesn't
+  # name the country, and WA is as likely to be Western Australia as Washington.
   def most_accurate_school_state
-    return school.state if school.present?
-
-    SheeridAPI::SHEERID_REGEX.match(sheerid_reported_school)[3] if sheerid_reported_school.present?
+    matched_school&.state
   end
 
   def most_accurate_school_country
-    school.present? ? school.country : 'United States'
+    matched_school&.country
   end
 
   def best_email_address_for_salesforce
@@ -219,21 +258,19 @@ class User < ApplicationRecord
     !is_educator_pending_cs_verification
   end
 
-  # `user_signup_done` is the headline signup-health metric, but the signup-done
-  # page it fires from is an ordinary GET: a revisit, a browser back-navigation
-  # or a second pass through signup renders it again, so a per-render capture
-  # counts visits rather than accounts. This claims the capture for the account
-  # exactly once -- the conditional UPDATE only matches while the column is
-  # still NULL, so concurrent renders can't both win it -- and returns whether
-  # this request is the one that should send the event. It deliberately skips
+  # `user_signup_done` and the `*_verified_email` events fire from requests that
+  # can repeat for one account (a signup-done revisit, a double-submitted PIN
+  # form, concurrent requests), so a per-request capture counts requests rather
+  # than accounts. A claim is a conditional UPDATE that only matches while the
+  # column is NULL, so concurrent requests can't both win it. It skips
   # validations and `updated_at`, like `sign_in!`'s login stamp, and swallows a
-  # write failure: bookkeeping must never break the page.
+  # write failure (returning false): bookkeeping must never break the page.
   def claim_signup_done_capture!
-    User.where(id: id, signup_done_captured_at: nil)
-        .update_all(signup_done_captured_at: Time.current) == 1
-  rescue StandardError => e
-    Rails.logger.error("Failed to claim signup_done capture for user #{id}: #{e.message}")
-    false
+    claim_capture!(:signup_done_captured_at)
+  end
+
+  def claim_email_verified_capture!
+    claim_capture!(:email_verified_captured_at)
   end
 
   def self.username_is_valid?(username)
@@ -512,6 +549,19 @@ class User < ApplicationRecord
   end
 
   protected
+
+  def claim_capture!(column)
+    User.where(id: id, column => nil).update_all(column => Time.current) == 1
+  rescue StandardError => e
+    Rails.logger.error("Failed to claim #{column} for user #{id}: #{e.message}")
+    false
+  end
+
+  # The Contact sync can link the placeholder School, which says nothing about where
+  # the user teaches.
+  def matched_school
+    school unless school.nil? || school.placeholder?
+  end
 
   def make_first_user_an_admin
     return if Rails.env.production? || Rails.env.test?

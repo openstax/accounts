@@ -141,6 +141,79 @@ describe PushUserSchoolToSalesforce, type: :routine do
       described_class.call(user: instructor)
     end
 
+    it 'sends the requested school, not the one on file, while a change is pending' do
+      requested = FactoryBot.create :school, salesforce_id: '001REQUESTED1'
+      instructor.update!(requested_school: requested, school_change_requested_at: Time.current)
+      remote_contact = double('Contact')
+      allow(contact_remote).to receive(:find).with('a0CONTACT001').and_return(remote_contact)
+      expect(remote_contact).to receive(:self_reported_school=)
+        .with('Rice University (001REQUESTED1)')
+      expect(remote_contact).to receive(:save!).and_return(true)
+
+      described_class.call(user: instructor)
+    end
+
+    describe 'recording that Salesforce has a request' do
+      let(:remote_contact) { double('Contact') }
+
+      before do
+        instructor.update!(requested_school: instructor.school,
+                           school_change_requested_at: Time.current.floor(6))
+        allow(contact_remote).to receive(:find).with('a0CONTACT001').and_return(remote_contact)
+        allow(remote_contact).to receive(:self_reported_school=)
+        allow(remote_contact).to receive(:save!).and_return(true)
+      end
+
+      it 'stamps the request once written' do
+        described_class.call(user: instructor)
+
+        expect(instructor.reload.school_change_pushed_at).to be_present
+      end
+
+      it 'leaves it unsent when the write fails' do
+        allow(remote_contact).to receive(:save!).and_return(false)
+
+        described_class.call(user: instructor)
+
+        expect(instructor.reload.school_change_pushed_at).to be_nil
+      end
+
+      it 'sends and stamps the current request when the job holds an older copy' do
+        stale = User.find(instructor.id)
+        newer = FactoryBot.create :school, salesforce_id: '001NEWER00001'
+        newer_at = 1.minute.from_now.floor(6)
+        instructor.update!(requested_school: newer, school_change_requested_at: newer_at)
+
+        expect(remote_contact).to receive(:self_reported_school=).with('Rice University (001NEWER00001)')
+
+        described_class.call(user: stale)
+
+        expect(instructor.reload.school_change_pushed_at).to be_present
+      end
+
+      it 'does not mark a request made after the lock was released as sent' do
+        instructor.update!(school_change_requested_at: 1.minute.from_now.floor(6))
+        allow(remote_contact).to receive(:save!) do
+          User.where(id: instructor.id).update_all(school_change_requested_at: 2.minutes.from_now.floor(6))
+          true
+        end
+
+        described_class.call(user: instructor)
+
+        expect(instructor.reload.school_change_pushed_at).to be_nil
+      end
+    end
+
+    it 'sends nothing but a blank when the field was emptied and a school is still on file' do
+      instructor.update!(self_reported_school: nil)
+      remote_contact = double('Contact')
+      allow(contact_remote).to receive(:find).with('a0CONTACT001').and_return(remote_contact)
+      expect(remote_contact).to receive(:self_reported_school=).with(nil)
+      expect(remote_contact).to receive(:save!).and_return(true)
+
+      described_class.call(user: instructor)
+    end
+
     it 'never touches the Contact AccountId' do
       remote_contact = double('Contact')
       allow(contact_remote).to receive(:find).with('a0CONTACT001').and_return(remote_contact)
@@ -203,7 +276,7 @@ describe PushUserSchoolToSalesforce, type: :routine do
     before { allow(Settings::Salesforce).to receive(:push_leads_enabled) { true } }
 
     it 'writes only the school-describing fields, leaving verification_status, name, role and faculty_status untouched' do
-      lead = double('Lead', is_converted: false)
+      lead = double('Lead', is_converted: false, persisted?: true)
       allow(lead_remote).to receive(:find).with('SF_LEAD_001').and_return(lead)
 
       expect(lead).to receive(:school=).with(instructor.most_accurate_school_name)
@@ -213,7 +286,7 @@ describe PushUserSchoolToSalesforce, type: :routine do
       expect(lead).to receive(:account_id=).with('001SCHOOL0003')
       expect(lead).to receive(:school_id=).with('001SCHOOL0003')
       allow(lead).to receive(:state=)
-      allow(lead).to receive(:state_code=)
+      allow(lead).to receive(:country)
       expect(lead).to receive(:save!).and_return(true)
 
       expect { described_class.call(user: instructor) }
@@ -225,7 +298,7 @@ describe PushUserSchoolToSalesforce, type: :routine do
       instructor.update!(school: nil, self_reported_school: 'Some Community College')
       allow(OpenStax::Salesforce::Remote::School).to receive(:find_by).with(name: 'Find Me A Home')
         .and_return(OpenStruct.new(id: 'SF_SCHOOL_HOME'))
-      lead = double('Lead', is_converted: false)
+      lead = double('Lead', is_converted: false, persisted?: true)
       allow(lead_remote).to receive(:find).with('SF_LEAD_001').and_return(lead)
 
       expect(lead).to receive(:school=)
@@ -235,7 +308,7 @@ describe PushUserSchoolToSalesforce, type: :routine do
       expect(lead).to receive(:account_id=).with('SF_SCHOOL_HOME')
       expect(lead).to receive(:school_id=).with('SF_SCHOOL_HOME')
       allow(lead).to receive(:state=)
-      allow(lead).to receive(:state_code=)
+      allow(lead).to receive(:country)
       expect(lead).to receive(:save!).and_return(true)
 
       described_class.call(user: instructor)
@@ -258,7 +331,7 @@ describe PushUserSchoolToSalesforce, type: :routine do
     end
 
     it 'swallows a Salesforce failure when running inline' do
-      lead = double('Lead', is_converted: false)
+      lead = double('Lead', is_converted: false, persisted?: true)
       allow(lead_remote).to receive(:find).with('SF_LEAD_001').and_return(lead)
       allow(lead).to receive(:school=)
       allow(lead).to receive(:city=)
@@ -267,16 +340,39 @@ describe PushUserSchoolToSalesforce, type: :routine do
       allow(lead).to receive(:account_id=)
       allow(lead).to receive(:school_id=)
       allow(lead).to receive(:state=)
-      allow(lead).to receive(:state_code=)
+      allow(lead).to receive(:country)
       allow(lead).to receive(:save!).and_raise(StandardError, 'boom')
       expect(Sentry).to receive(:capture_message).with(/lead school update failed/)
 
       expect { described_class.call(user: instructor) }.not_to raise_error
     end
 
+    it 'saves the school without the state when Salesforce rejects the state' do
+      instructor.school.update!(state: 'TX', country: 'United States')
+      lead = OpenStax::Salesforce::Remote::Lead.new
+      allow(lead_remote).to receive(:find).with('SF_LEAD_001').and_return(lead)
+      states = []
+      allow(lead).to receive(:save!) do
+        states << lead.state
+        if states.one?
+          raise Restforce::ErrorCode::FieldIntegrityException.new(
+            'FIELD_INTEGRITY_EXCEPTION: bad state' \
+            "\nRESPONSE: [{\"errorCode\":\"FIELD_INTEGRITY_EXCEPTION\",\"fields\":[\"State\"]}]"
+          )
+        end
+        true
+      end
+      expect(Sentry).to receive(:capture_message).once.with(/rejected the state/, level: :warning)
+
+      described_class.call(user: instructor)
+
+      expect(states).to eq(['Texas', nil])
+      expect(lead.school_id).to eq('001SCHOOL0003')
+    end
+
     it 'raises for retry when the same failure happens in a delayed job' do
       allow(Delayed::Worker).to receive(:delay_jobs).and_return(true)
-      lead = double('Lead', is_converted: false)
+      lead = double('Lead', is_converted: false, persisted?: true)
       allow(lead_remote).to receive(:find).with('SF_LEAD_001').and_return(lead)
       allow(lead).to receive(:school=)
       allow(lead).to receive(:city=)
@@ -285,7 +381,7 @@ describe PushUserSchoolToSalesforce, type: :routine do
       allow(lead).to receive(:account_id=)
       allow(lead).to receive(:school_id=)
       allow(lead).to receive(:state=)
-      allow(lead).to receive(:state_code=)
+      allow(lead).to receive(:country)
       allow(lead).to receive(:save!).and_raise(StandardError, 'boom')
       expect(Sentry).to receive(:capture_message).with(/lead school update failed/)
 
@@ -342,8 +438,9 @@ describe PushUserSchoolToSalesforce, type: :routine do
       end
       remote_contact = double('Contact')
       allow(contact_remote).to receive(:find).with('SF_CONTACT_999').and_return(remote_contact)
-      allow(remote_contact).to receive(:self_reported_school=)
-      allow(remote_contact).to receive(:save!).and_return(true)
+      expect(remote_contact).to receive(:self_reported_school=)
+        .with('Rice University (001SCHOOL0004)')
+      expect(remote_contact).to receive(:save!).and_return(true)
       expect(Sentry).to receive(:capture_message).with(/could not store contact SF_CONTACT_999/)
 
       described_class.call(user: instructor)

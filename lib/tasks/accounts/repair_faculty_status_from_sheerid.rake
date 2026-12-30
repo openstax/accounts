@@ -3,7 +3,7 @@ namespace :accounts do
   # rake accounts:repair_faculty_status_from_sheerid
   # DRY_RUN=true rake accounts:repair_faculty_status_from_sheerid
   task repair_faculty_status_from_sheerid: :environment do
-    dry_run = ENV['DRY_RUN'] == 'true'
+    dry_run = EnvUtilities.flag('DRY_RUN')
     counts = Hash.new(0)
 
     User.where.not(sheerid_verification_id: nil).find_each do |user|
