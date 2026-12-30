@@ -548,7 +548,7 @@ GEM
       ast (~> 2.4.1)
       racc
     pg (1.5.9)
-    posthog-ruby (3.5.4)
+    posthog-ruby (3.34.4)
       concurrent-ruby (~> 1)
     premailer (1.27.0)
       addressable
@@ -892,7 +892,7 @@ DEPENDENCIES
   parallel_tests
   pattern-library!
   pg
-  posthog-ruby (~> 3.5)
+  posthog-ruby (~> 3.34.4)
   premailer-rails
   psych (< 4)
   puma (~> 7.2)

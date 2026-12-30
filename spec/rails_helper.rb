@@ -131,6 +131,21 @@ module ChromeWildcardOriginClear
 end
 Capybara::Selenium::Driver::ChromeDriver.prepend(ChromeWildcardOriginClear)
 
+# When a page navigates under a query, Chrome 158 reports this inspector error where it used to
+# report a stale element. Capybara retries only the latter, so the example fails at random.
+module ChromeDetachedNodeAsStale
+  DETACHED_NODE = 'Node with given id does not belong to the document'
+
+  private
+
+  def process_error
+    error, message, backtrace = super
+    error = 'stale element reference' if error == 'unknown error' && message.to_s.include?(DETACHED_NODE)
+    [error, message, backtrace]
+  end
+end
+Selenium::WebDriver::Remote::Response.prepend(ChromeDetachedNodeAsStale)
+
 # Defined outside the branches above: the before(:each) hook below references it for
 # every example, so leaving it in the non-docker branch made every example raise
 # NameError under docker.

@@ -3,7 +3,7 @@ PAGE_TITLE_SUFFIX = SITE_NAME
 TEAM_NAME = 'OpenStax' # used when talking about our team
 COPYRIGHT_HOLDER = 'Rice University'
 
-UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+UUID_REGEX = /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/
 
 US_STATES = [ "AK",
            "Alaska",
