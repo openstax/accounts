@@ -234,6 +234,8 @@ Rails.application.routes.draw do
       end
     end
 
+    resources :application_roles, only: [:index]
+
     resources :messages, only: [:create]
 
     resources :contact_infos, only: [] do

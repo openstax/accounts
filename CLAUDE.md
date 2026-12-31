@@ -186,6 +186,8 @@ A **new** helper file under `app/helpers/` is not picked up by a running dev ser
 ### OAuth / Doorkeeper
 `config/initializers/doorkeeper.rb` and `config/initializers/doorkeeper_models.rb` wire Doorkeeper into the User/ApplicationUser models. Trusted `oauth_applications` skip the authorization screen. `FindOrCreateApplicationUser` associates users with the app that created them; non-trusted apps may only manage their own users.
 
+**`GET /api/application_roles`** lists everyone with a role on any app, with verified emails only, plus the Accounts administrators. Hall Pass (`openstax/hallpass`) reads it to track staff access. It needs a client credentials token from an app with `can_read_application_roles`, which stays off for every app until an administrator turns it on, because the response names staff across all apps. Every application is listed, including those with no role holders, so a reader can tell "nobody has a role" from "no such app".
+
 ### Salesforce integration
 `app/models/openstax/salesforce/remote/*` defines remote models (e.g. `Student__c`) synced to Salesforce; `lib/settings/salesforce.rb` holds feature-flag-style toggles (`push_leads_enabled`, `push_students_enabled`, etc.). New signups (especially educators) become Salesforce leads (see `PushSalesforceLead`) so marketing/verification can track adoption. Design/implementation specs for sync work live in `docs/superpowers/` (specs and plans, not committed — working-tree only).
 
