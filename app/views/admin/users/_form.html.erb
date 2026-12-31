@@ -87,10 +87,16 @@
                     <span class="admin-email__error text-danger" role="alert"></span>
                   </div>
                 <% end %>
+                <%= render 'email_deliveries',
+                           deliveries: email.email_deliveries.signup_confirmations.newest_first.limit(5) %>
               </li>
             <% end %>
           </ul>
         <% end %>
+      <% end %>
+
+      <%= admin_user_readonly_row('PIN email delivery') do %>
+        <%= render 'email_delivery_stats' %>
       <% end %>
 
       <div class="form-group">
