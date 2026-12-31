@@ -106,6 +106,28 @@ module Newflow
           end
         end
 
+        context 'with an error it has no message for' do
+          let(:params) { { provider: 'google', uid: '1' } }
+
+          before do
+            request.env['omniauth.auth'] = OmniAuth::AuthHash.new(
+              provider: 'google', uid: '1', info: info,
+              credentials: { token: 'ACCESS-TOKEN', refresh_token: 'REFRESH-TOKEN' }
+            )
+          end
+
+          it 'reports the error code to Sentry without the tokens' do
+            reported = nil
+            allow(Sentry).to receive(:capture_message) { |*args| reported = args }
+
+            get(:oauth_callback, params: params)
+
+            expect(response).to redirect_to(newflow_login_path)
+            expect(reported.inspect).to include('invalid_omniauth_data', 'google')
+            expect(reported.inspect).not_to match(/ACCESS-TOKEN|REFRESH-TOKEN|#{info[:email]}/)
+          end
+        end
+
         context 'with a signed external state and a failing handler' do
           let(:user)      { FactoryBot.create :user, state: User::EXTERNAL }
           let(:return_to) { 'http://localhost' }
