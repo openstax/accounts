@@ -132,13 +132,18 @@ module Newflow
         end
 
         scenario 'a school filled in after the role is chosen unlocks the rest of the form' do
-          allow(Sfapi::SchoolsForDomain).to receive(:call).with('rice.edu') { sleep 2; [rice] }
+          EmailAddress.find_by!(value: 'teacher@rice.edu').update_columns(value: 'teacher@gmail.com')
           visit educator_profile_form_path
 
           select_educator_role('instructor')
           expect(page).to have_field('signup[school_name]', with: '')
           expect(page).to have_no_css('.how-using')
 
+          page.execute_script(<<~JS)
+            var email = document.querySelector('#signup_school_issued_email');
+            email.value = 'teacher@rice.edu';
+            email.dispatchEvent(new Event('change'));
+          JS
           expect(page).to have_field('signup[school_name]', with: 'Rice University')
           expect(page).to have_css('.how-using')
           expect(page).to have_button('signup_form_submit_button', disabled: false)
