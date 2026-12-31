@@ -104,6 +104,18 @@ module Newflow
         expect(page).to have_no_content(from_email_note)
       end
 
+      scenario 'coming straight back to the field keeps the list open' do
+        visit newflow_signup_student_path
+        enter_email 'student@shared.edu'
+        school_field.click
+        expect(page).to have_css('.school-autocomplete-results li', count: 2)
+
+        school_field.execute_script('this.blur(); this.focus();')
+        sleep 0.3 # longer than the delay before a blur closes the list
+
+        expect(page).to have_css('.school-autocomplete-results li', count: 2)
+      end
+
       scenario 'an email already in the form is looked up on arrival' do
         visit newflow_signup_student_path(email: 'student@rice.edu')
 

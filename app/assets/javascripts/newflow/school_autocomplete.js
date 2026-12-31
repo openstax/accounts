@@ -116,6 +116,7 @@
     input.addEventListener('blur', function() {
       // Delay so a mousedown selection on an option wins over the blur.
       setTimeout(function() {
+        if (document.activeElement === input) { return; }
         close();
         if (input.value === '') { note.textContent = ''; }
       }, 150);
