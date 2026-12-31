@@ -131,6 +131,35 @@ module Newflow
           expect(school_id_field.value).to eq rice.id.to_s
         end
 
+        scenario 'a school filled in after the role is chosen unlocks the rest of the form' do
+          allow(Sfapi::SchoolsForDomain).to receive(:call).with('rice.edu') { sleep 2; [rice] }
+          visit educator_profile_form_path
+
+          select_educator_role('instructor')
+          expect(page).to have_field('signup[school_name]', with: '')
+          expect(page).to have_no_css('.how-using')
+
+          expect(page).to have_field('signup[school_name]', with: 'Rice University')
+          expect(page).to have_css('.how-using')
+          expect(page).to have_button('signup_form_submit_button', disabled: false)
+        end
+
+        scenario 'a school picked from the suggestions after the role is chosen unlocks the rest of the form' do
+          allow(Sfapi::SchoolsForDomain).to receive(:call).with('rice.edu').and_return([rice, lyons])
+          visit educator_profile_form_path
+
+          # The list opens over the role buttons, because the page focuses the school field.
+          expect(page).to have_css('.school-autocomplete-results li', count: 2)
+          find('[name="signup[school_name]"]').send_keys(:escape, :tab)
+          select_educator_role('instructor')
+          expect(page).to have_no_css('.how-using')
+
+          find('[name="signup[school_name]"]').click
+          find('.school-autocomplete-results li', text: lyons.name).click
+          expect(page).to have_css('.how-using')
+          expect(page).to have_button('signup_form_submit_button', disabled: false)
+        end
+
         scenario 'leaves a school SheerID linked alone' do
           user.update!(school: lyons)
           visit educator_profile_form_path

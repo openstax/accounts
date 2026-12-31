@@ -12,6 +12,9 @@
 // suggested until the visitor touches the field: a lone match is filled in,
 // several are listed while the field is empty. data-prefilled-note and
 // data-from-email-note are the messages shown under the input in each case.
+//
+// Setting the text input's value fires no input event, so the container fires
+// school-autocomplete:selected when a school is filled in or picked.
 (function() {
   'use strict';
 
@@ -157,6 +160,11 @@
       hiddenId.value = school ? school.id : '';
       note.textContent = school ? container.getAttribute('data-prefilled-note') : '';
       close();
+      if (school) { notifySelected(); }
+    }
+
+    function notifySelected() {
+      container.dispatchEvent(new CustomEvent('school-autocomplete:selected', { bubbles: true }));
     }
 
     function offerSuggested() {
@@ -258,6 +266,7 @@
       if (school) {
         input.value = school.name;
         hiddenId.value = school.id;
+        notifySelected();
       } else {
         // The use-as-entered row: keep the typed text, no school link.
         hiddenId.value = '';

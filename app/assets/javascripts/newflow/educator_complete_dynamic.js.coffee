@@ -51,6 +51,7 @@ class NewflowUi.EducatorComplete
 
     # event listeners
     @school_name_input.on('input', @onSchoolNameChange)
+    @school_name.on('school-autocomplete:selected', @onSchoolNameChange)
 
     @completed_role_radio.change(@onRoleChange)
     @other_input.on('input', @onOtherChange)
