@@ -205,6 +205,42 @@ feature 'Admin user pages', js: true do
         end
       end
 
+      it 'ticks a role other people already have on the app' do
+        cms = FactoryBot.create :doorkeeper_application, name: 'OpenStax CMS'
+        FactoryBot.create :application_user, application: cms, roles: ['admin', 'Content Managers']
+
+        visit "/admin/users/#{@target_user.id}/edit"
+        select 'OpenStax CMS', from: 'add-application-select'
+        click_button 'Add app'
+        check 'Content Managers (1)'
+        click_button 'Save'
+
+        expect(page).to have_content('successfully updated')
+        expect(page).to have_checked_field('Content Managers (2)')
+        expect(page).to have_unchecked_field('admin (1)')
+        expect(@target_user.application_users.reload.first.roles).to eq ['Content Managers']
+      end
+
+      it 'asks before saving a role nobody has, and suggests the one it looks like' do
+        cms = FactoryBot.create :doorkeeper_application, name: 'OpenStax CMS'
+        FactoryBot.create :application_user, application: cms, roles: ['Content Managers']
+        FactoryBot.create :application_user, application: cms, user: @target_user, roles: []
+        visit "/admin/users/#{@target_user.id}/edit"
+
+        fill_in 'Other role', with: 'content manager'
+        dismiss_confirm(/Nobody has the role "content manager".*Did you mean "Content Managers"/) do
+          click_button 'Save changes'
+        end
+        expect(page).to have_css('.user-details-save-bar', text: 'You have unsaved changes')
+
+        fill_in 'Other role', with: 'Research'
+        accept_confirm(/Nobody has the role "Research" on OpenStax CMS yet/) { click_button 'Save changes' }
+
+        expect(page).to have_content('successfully updated')
+        expect(page).to have_checked_field('Research (1)')
+        expect(@target_user.application_users.reload.first.roles).to eq ['Research']
+      end
+
       it 'says when there are unsaved changes and saves them from the bar' do
         visit "/admin/users/#{@target_user.id}/edit"
         expect(page).to have_css('.user-details-save-bar', text: 'No unsaved changes')
@@ -267,21 +303,40 @@ feature 'Admin user pages', js: true do
         visit "/admin/users/#{@target_user.id}/edit"
 
         old_row = find('.application-user', text: 'Old App')
-        expect(old_row.find('input[type="text"]').value).to eq 'admin'
+        expect(old_row).to have_checked_field('admin (1)')
         accept_confirm { old_row.click_button 'Remove' }
         expect(page).to have_no_css('.application-user')
 
         select new_app.name, from: 'add-application-select'
         click_button 'Add app'
         find('.application-user input[type="text"]').set('editor, viewer')
-        click_button 'Save changes'
+        accept_confirm { click_button 'Save changes' }
 
         expect(page).to have_content('successfully updated')
         expect(page).to have_css('.application-user', text: new_app.name)
-        expect(find('.application-user input[type="text"]').value).to eq 'editor, viewer'
+        expect(page).to have_checked_field('editor (1)')
+        expect(page).to have_checked_field('viewer (1)')
         app_users = @target_user.reload.application_users
         expect(app_users.map(&:application)).to eq [new_app]
         expect(app_users.first.roles).to eq %w[editor viewer]
+      end
+
+      it 'keeps the submitted roles when the save is refused' do
+        app = FactoryBot.create(:doorkeeper_application, name: 'StaxPass')
+        FactoryBot.create(:application_user, application: app, roles: ['editor'])
+        FactoryBot.create(:application_user, user: @target_user, application: app, roles: ['admin'])
+        visit "/admin/users/#{@target_user.id}/edit"
+
+        uncheck 'admin (1)'
+        check 'editor (1)'
+        fill_in 'Other role', with: 'viewer'
+        fill_in 'Set new password', with: 'short'
+        accept_confirm { click_button 'Save changes' }
+
+        expect(page).to have_content('Failed to change password')
+        expect(page).to have_unchecked_field('admin (1)')
+        expect(page).to have_checked_field('editor (1)')
+        expect(page).to have_field('Other role', with: 'viewer')
       end
 
       it 'confirms an email address in place' do
