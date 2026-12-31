@@ -7,6 +7,14 @@
 // always offers using the typed text as-is (free text => hidden id stays empty).
 // The container may set data-use-as-entered-label, with "{school}" as the
 // placeholder for the typed text.
+//
+// With data-email-input (a selector), schools matching that email's domain are
+// suggested until the visitor touches the field: a lone match is filled in,
+// several are listed while the field is empty. data-prefilled-note and
+// data-from-email-note are the messages shown under the input in each case.
+//
+// Setting the text input's value fires no input event, so the container fires
+// school-autocomplete:selected when a school is filled in or picked.
 (function() {
   'use strict';
 
@@ -43,32 +51,54 @@
     listbox.hidden = true;
     container.appendChild(listbox);
 
+    var note = document.createElement('div');
+    note.className = 'school-autocomplete-note';
+    note.id = listbox.id + '-note';
+    note.setAttribute('aria-live', 'polite');
+    container.insertBefore(note, listbox);
+    input.setAttribute('aria-describedby',
+      [input.getAttribute('aria-describedby'), note.id].filter(Boolean).join(' '));
+
     input.setAttribute('role', 'combobox');
     input.setAttribute('aria-autocomplete', 'list');
     input.setAttribute('aria-expanded', 'false');
     input.setAttribute('aria-controls', listbox.id);
     input.setAttribute('autocomplete', 'off');
 
-    var state = { schools: [], query: '', activeIndex: -1, abortController: null };
+    var state = {
+      schools: [], query: '', activeIndex: -1, abortController: null,
+      suggested: [], prefilledName: '', isTouched: input.value !== ''
+    };
 
     var debouncedFetch = _.debounce(fetchSchools, DEBOUNCE_MS);
 
     input.addEventListener('input', function() {
       hiddenId.value = '';
+      touch();
       var query = input.value.trim();
       if (query.length < MIN_QUERY_LENGTH) {
         close();
+        offerSuggested();
         return;
       }
       debouncedFetch(query);
     });
+
+    input.addEventListener('focus', offerSuggested);
+
+    var emailSelector = container.getAttribute('data-email-input');
+    var emailInput = emailSelector && document.querySelector(emailSelector);
+    if (emailInput) {
+      emailInput.addEventListener('change', suggestFromEmail);
+      suggestFromEmail();
+    }
 
     input.addEventListener('keydown', function(event) {
       if (listbox.hidden) { return; }
 
       if (event.key === 'ArrowDown') {
         event.preventDefault();
-        setActive(Math.min(state.activeIndex + 1, optionCount() - 1));
+        setActive(Math.min(state.activeIndex + 1, listbox.children.length - 1));
       } else if (event.key === 'ArrowUp') {
         event.preventDefault();
         setActive(state.activeIndex <= 0 ? -1 : state.activeIndex - 1);
@@ -85,8 +115,66 @@
     // Free text is a valid end state: leaving the field just closes the list.
     input.addEventListener('blur', function() {
       // Delay so a mousedown selection on an option wins over the blur.
-      setTimeout(close, 150);
+      setTimeout(function() {
+        if (document.activeElement === input) { return; }
+        close();
+        if (input.value === '') { note.textContent = ''; }
+      }, 150);
     });
+
+    function touch() {
+      state.isTouched = true;
+      note.textContent = '';
+    }
+
+    function emailDomain() {
+      var parts = emailInput.value.trim().toLowerCase().split('@');
+      return parts.length === 2 && parts[1].indexOf('.') > 0 ? parts[1] : '';
+    }
+
+    function suggestFromEmail() {
+      var domain = emailDomain();
+      if (domain === state.domain) { return; }
+      state.domain = domain;
+      suggest([]);
+      if (!domain) { return; }
+
+      fetch(endpoint + '?domain=' + encodeURIComponent(domain))
+        .then(function(response) { return response.ok ? response.json() : []; })
+        .catch(function() { return []; })
+        .then(function(schools) {
+          if (domain === state.domain) { suggest(schools); }
+        });
+    }
+
+    function suggest(schools) {
+      state.suggested = schools;
+      // The browser can restore an earlier answer without an input event.
+      if (!state.isTouched && input.value === state.prefilledName) {
+        prefill(schools.length === 1 ? schools[0] : null);
+      }
+      offerSuggested();
+    }
+
+    function prefill(school) {
+      state.prefilledName = input.value = school ? school.name : '';
+      hiddenId.value = school ? school.id : '';
+      note.textContent = school ? container.getAttribute('data-prefilled-note') : '';
+      close();
+      if (school) { notifySelected(); }
+    }
+
+    function notifySelected() {
+      container.dispatchEvent(new CustomEvent('school-autocomplete:selected', { bubbles: true }));
+    }
+
+    function offerSuggested() {
+      if (input.value !== '' || document.activeElement !== input || !state.suggested.length) {
+        return;
+      }
+      note.textContent = container.getAttribute('data-from-email-note');
+      render(state.suggested, '');
+    }
 
     function fetchSchools(query) {
       if (state.abortController) { state.abortController.abort(); }
@@ -133,10 +221,12 @@
         listbox.appendChild(li);
       });
 
-      var footer = buildOption(schools.length);
-      footer.className += ' school-autocomplete-use-as-entered';
-      footer.textContent = useAsEnteredLabel.replace('{school}', query);
-      listbox.appendChild(footer);
+      if (query) {
+        var footer = buildOption(schools.length);
+        footer.className += ' school-autocomplete-use-as-entered';
+        footer.textContent = useAsEnteredLabel.replace('{school}', query);
+        listbox.appendChild(footer);
+      }
 
       listbox.hidden = false;
       input.setAttribute('aria-expanded', 'true');
@@ -156,10 +246,6 @@
       return li;
     }
 
-    function optionCount() {
-      return state.schools.length + 1; // + the use-as-entered row
-    }
-
     function setActive(index) {
       state.activeIndex = index;
       var options = listbox.children;
@@ -176,10 +262,12 @@
     }
 
     function selectIndex(index) {
+      touch();
       var school = state.schools[index];
       if (school) {
         input.value = school.name;
         hiddenId.value = school.id;
+        notifySelected();
       } else {
         // The use-as-entered row: keep the typed text, no school link.
         hiddenId.value = '';

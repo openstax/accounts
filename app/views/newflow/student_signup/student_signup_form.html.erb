@@ -114,7 +114,12 @@
 
                 <div class="content control-group">
                     <%= label_tag :signup_school, I18n.t(:"educator_profile_form.school_name"), class: 'field-label' %>
-                    <div class="school-autocomplete" data-use-as-entered-label="<%= I18n.t(:"school_autocomplete.use_as_entered_label") %>" data-endpoint="<%= newflow_schools_path %>">
+                    <div class="school-autocomplete"
+                         data-use-as-entered-label="<%= I18n.t(:"school_autocomplete.use_as_entered_label") %>"
+                         data-endpoint="<%= newflow_schools_path %>"
+                         data-email-input="#signup_email"
+                         data-from-email-note="<%= I18n.t(:"school_autocomplete.from_email") %>"
+                         data-prefilled-note="<%= I18n.t(:"school_autocomplete.prefilled") %>">
                         <%=
                             form_helper.text_field(
                                 name: :school,

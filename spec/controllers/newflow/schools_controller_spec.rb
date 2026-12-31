@@ -28,6 +28,16 @@ module Newflow
         expect(JSON.parse(response.body)).to eq([])
       end
 
+      it 'returns the schools for an email domain' do
+        allow(Sfapi::SchoolsForDomain).to receive(:call).with('bishopg.ac.uk').and_return([bishop])
+
+        get(:index, params: { domain: 'bishopg.ac.uk' })
+
+        expect(JSON.parse(response.body)).to eq(
+          [{ 'id' => bishop.id, 'name' => 'Bishop Grosseteste University', 'city' => 'Lincoln', 'state' => 'LN' }]
+        )
+      end
+
       it 'does not require a logged-in user' do
         get(:index, params: { q: 'rice' })
         expect(response).to have_http_status(:ok)
