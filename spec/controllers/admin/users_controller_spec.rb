@@ -297,6 +297,91 @@ describe Admin::UsersController, type: :controller do
 
       expect(application_user.reload.roles).to eq ['instructor', 'student']
     end
+
+    context 'with the checkboxes and the other role box' do
+      render_views
+
+      let(:application) { FactoryBot.create :doorkeeper_application }
+
+      def submit_roles(roles)
+        put :update, params: {
+          id: user.id,
+          user: { username: user.username },
+          application_users: { '0' => { application_id: application.id.to_s, roles: roles } }
+        }
+      end
+
+      it 'saves the ticked roles' do
+        submit_roles ['', 'Content Managers', 'admin']
+
+        expect(user.application_users.find_by(application: application).roles)
+          .to eq ['Content Managers', 'admin']
+      end
+
+      it 'saves a typed role nobody has yet, next to the ticked ones' do
+        submit_roles ['admin', 'Research, Fundraising']
+
+        expect(user.application_users.find_by(application: application).roles)
+          .to eq ['admin', 'Research', 'Fundraising']
+      end
+
+      it 'offers the roles in use on that app, and how many people have each' do
+        FactoryBot.create :application_user, application: application, roles: ['Editors']
+        FactoryBot.create :application_user, application: application, roles: %w[Editors Research]
+        FactoryBot.create :application_user, application: application, user: user, roles: ['Research']
+        FactoryBot.create :application_user, roles: ['elsewhere']
+
+        get :edit, params: { id: user.id }
+
+        row = Nokogiri::HTML(response.body).at_css('#application-users-list .application-user')
+        expect(row.css('label').map { |label| label.text.squish }).to eq ['Editors (2)', 'Research (2)']
+        expect(row.css('input[checked]').pluck('value')).to eq ['Research']
+      end
+
+      it 'keeps both spellings when the user holds two that differ only in case' do
+        application_user = FactoryBot.create :application_user,
+                                             application: application, user: user,
+                                             roles: %w[Admin admin]
+        submit_roles %w[admin Admin]
+
+        expect(application_user.reload.roles).to contain_exactly('admin', 'Admin')
+      end
+
+      it 'clears the roles when every box is unticked' do
+        application_user = FactoryBot.create :application_user,
+                                             application: application, user: user, roles: ['admin']
+        submit_roles ['']
+
+        expect(application_user.reload.roles).to eq []
+      end
+
+      it "logs the role change in the user's own security log" do
+        FactoryBot.create :application_user, application: application, user: user, roles: ['admin']
+        submit_roles ['Content Managers']
+
+        log = SecurityLog.where(user: user, event_type: :user_updated_by_admin).first
+        expect(log.event_data).to include(
+          'application_name' => application.name, 'roles_added' => ['Content Managers'],
+          'roles_removed' => ['admin'], 'admin_id' => admin.id
+        )
+      end
+
+      it 'logs an app being removed from the user' do
+        FactoryBot.create :application_user, application: application, user: user, roles: ['admin']
+        put :update, params: { id: user.id, user: { username: user.username } }
+
+        log = SecurityLog.where(user: user, event_type: :user_updated_by_admin).first
+        expect(log.event_data).to include('application_access' => 'removed', 'roles_removed' => ['admin'])
+      end
+
+      it 'logs nothing for the user when their roles did not change' do
+        FactoryBot.create :application_user, application: application, user: user, roles: ['admin']
+        submit_roles ['admin']
+
+        expect(SecurityLog.where(user: user, event_type: :user_updated_by_admin)).to be_empty
+      end
+
+    end
   end
 
   describe 'trusted lauch removal' do

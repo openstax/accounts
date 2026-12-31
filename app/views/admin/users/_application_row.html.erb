@@ -1,16 +1,29 @@
-<tr class="application-user" data-app-id="<%= application_id %>">
+<%# locals: application, roles, index, tutor_url %>
+<% field = "application_users[#{index}]" %>
+<tr class="application-user" data-app-id="<%= application.id %>">
   <th scope="row">
-    <input type="hidden" name="application_users[<%= index %>][application_id]" value="<%= application_id %>">
-    <span class="application-user__name"><%= name %></span>
+    <%= hidden_field_tag "#{field}[application_id]", application.id, id: nil %>
+    <span class="application-user__name"><%= application.name %></span>
     <% if tutor_url.present? %>
       <%= link_to 'User info on Tutor', tutor_url %>
     <% end %>
   </th>
   <td>
-    <input type="text" class="form-control input-sm" name="application_users[<%= index %>][roles]"
-           value="<%= roles %>" placeholder="No roles" aria-label="Roles for <%= name %>">
+    <% role_counts = admin_app_role_counts(application) %>
+    <fieldset class="application-user__roles">
+      <legend class="sr-only">Roles for <%= application.name %></legend>
+      <% role_counts.each do |role, count| %>
+        <label>
+          <%= check_box_tag "#{field}[roles][]", role, roles.include?(role), id: nil %>
+          <%= role %> <span class="text-muted">(<%= count %>)</span>
+        </label>
+      <% end %>
+      <%= text_field_tag "#{field}[roles][]", (roles - role_counts.keys).join(', '), id: nil,
+                         class: 'form-control input-sm other-roles', placeholder: 'Other role',
+                         aria: {label: "Other role for #{application.name}"} %>
+    </fieldset>
   </td>
   <td class="application-user__actions">
-    <button type="button" class="btn btn-default btn-sm remove-application" aria-label="Remove <%= name %>">Remove</button>
+    <button type="button" class="btn btn-default btn-sm remove-application" aria-label="Remove <%= application.name %>">Remove</button>
   </td>
 </tr>

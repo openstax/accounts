@@ -30,6 +30,7 @@ module Admin
             @user.email_addresses.reset
             @user.contact_infos.reset
             @user.external_uuids.reset
+            @user.application_users.reset
             @user.consent_preferences = User.where(id: @user.id).pick(:consent_preferences)
             restore_submitted_choices
             render action: "edit"
@@ -88,7 +89,7 @@ module Admin
       User.transaction do
         raise ActiveRecord::Rollback unless change_user_password && add_email_to_user &&
                                             change_salesforce_contact && update_user &&
-                                            update_consent_preferences &&
+                                            update_application_users && update_consent_preferences &&
                                             update_self_reported_school
 
         @user.touch if @user.updated_at == old_updated_at
@@ -208,18 +209,62 @@ module Admin
         @user.external_uuids.destroy_all
       end
       user_params = params.require(:user).permit(:first_name, :last_name, :username)
+      @user.update! user_params
+    end
 
-      @user.application_users = (params[:application_users]&.permit!&.to_h || {}).map do |_, au|
-        application_user = @user.application_users.to_a.find do |a_user|
-          a_user.application_id == au[:application_id].to_i
-        end
-        application_user = @user.application_users.new(application_id: au[:application_id].to_i)\
-          if application_user.nil?
-        application_user.roles = au[:roles].split(',').map(&:strip).reject(&:blank?)
+    def update_application_users
+      roles_before = @user.application_users.to_h { |au| [au.application_id, au.roles.dup] }
+      changes = []
+      params.fetch(:application_users, {}).permit!.to_h.each_value do |submitted|
+        change = application_user_change(submitted)
+        return false unless change
+
+        changes << change
+      end
+
+      @user.application_users = changes.map do |application_user, roles|
+        application_user.roles = roles
         application_user.save!
         application_user
       end
-      @user.update! user_params
+      log_application_role_changes(roles_before)
+      true
+    end
+
+    # Logged against the user whose roles changed, so the change shows in their own security log.
+    # The edit's own user_updated_by_admin entry is logged against the admin.
+    def log_application_role_changes(roles_before)
+      roles_after = @user.application_users.to_h { |au| [au.application_id, au.roles] }
+      app_ids = roles_before.keys | roles_after.keys
+      names = Doorkeeper::Application.where(id: app_ids).pluck(:id, :name).to_h
+
+      app_ids.each do |app_id|
+        added = roles_after.fetch(app_id, []) - roles_before.fetch(app_id, [])
+        removed = roles_before.fetch(app_id, []) - roles_after.fetch(app_id, [])
+        access = if !roles_before.key?(app_id) then 'added'
+                 elsif !roles_after.key?(app_id) then 'removed'
+                 end
+        next if added.empty? && removed.empty? && access.nil?
+
+        security_log :user_updated_by_admin, {
+          user: @user, application_id: app_id, application_name: names[app_id],
+          application_access: access, roles_added: added, roles_removed: removed,
+          admin_id: current_user.id, admin_username: current_user.username
+        }.compact_blank
+      end
+    end
+
+    # [application_user, roles] for one submitted app, or nil (with an alert) when there is no such app.
+    def application_user_change(submitted)
+      application = Doorkeeper::Application.find_by(id: submitted[:application_id].to_i)
+      unless application
+        flash[:alert] = "There is no application with id #{submitted[:application_id]}."
+        return
+      end
+
+      existing = @user.application_users.to_a.find { |au| au.application_id == application.id }
+      [existing || @user.application_users.new(application: application),
+       helpers.admin_submitted_roles(submitted[:roles])]
     end
   end
 end
