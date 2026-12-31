@@ -63,7 +63,14 @@
                 <div class="school-name newflow-mustdo-alert">
                   <%= educator_copy(:school_name_must_be_entered) %>
                 </div>
-                <div class="school-autocomplete" data-use-as-entered-label="<%= I18n.t(:"school_autocomplete.use_as_entered_label") %>" data-endpoint="<%= newflow_schools_path %>">
+                <div class="school-autocomplete"
+                     data-use-as-entered-label="<%= I18n.t(:"school_autocomplete.use_as_entered_label") %>"
+                     data-endpoint="<%= newflow_schools_path %>"
+                     <% if suggest_school_from_email? %>
+                       data-email-input="#signup_school_issued_email"
+                       data-from-email-note="<%= I18n.t(:"school_autocomplete.from_email") %>"
+                       data-prefilled-note="<%= I18n.t(:"school_autocomplete.prefilled") %>"
+                     <% end %>>
                   <%=
                     fh.text_field(
                       name: :school_name,

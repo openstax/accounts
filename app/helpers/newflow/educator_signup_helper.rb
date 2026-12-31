@@ -16,6 +16,12 @@ module Newflow
       is_cs_form?
     end
 
+    # The school name is submitted even while its field is hidden, and a school SheerID
+    # already linked is a better answer than the email's domain.
+    def suggest_school_from_email?
+      should_show_school_name_field? && (user&.school.nil? || user.school.placeholder?)
+    end
+
     def is_cs_form?
       request.original_fullpath.include? 'cs_form'
     end

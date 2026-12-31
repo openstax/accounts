@@ -1,6 +1,8 @@
 pl:
   school_autocomplete:
     use_as_entered_label: Użyj "{school}"
+    from_email: Szkoły pasujące do Twojego adresu e-mail. Zacznij pisać, aby znaleźć inną.
+    prefilled: Znaleźliśmy tę szkołę na podstawie Twojego adresu e-mail. Zmień ją, jeśli to nie Twoja szkoła.
 
   educator_profile_form:
     complete_page_header: Uzupełnij swój profil

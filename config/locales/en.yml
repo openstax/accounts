@@ -32,6 +32,8 @@
 en:
   school_autocomplete:
     use_as_entered_label: Use "{school}"
+    from_email: Schools that match your email. Type to find another.
+    prefilled: We found this from your email. Change it if it’s not your school.
 
   educator_profile_form:
     complete_page_header: Complete your profile
