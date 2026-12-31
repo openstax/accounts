@@ -137,6 +137,8 @@ class SecurityLog < ApplicationRecord
     signup_email_resent
     signup_email_changed
     consent_preferences_updated_by_admin
+    deleted_salesforce_lead_after_role_switch
+    not_creating_salesforce_lead_for_student
   ]
 
   json_serialize :event_data, Hash

@@ -90,8 +90,20 @@ module Newflow
         end
       end
 
+      # Students aren't leads. A push queued while the user was still an educator (the
+      # SheerID webhook) can run after they switch, and must not bring back the lead
+      # RemoveSalesforceLeadAfterRoleSwitch deleted.
+      if lead.nil? && user.student?
+        SecurityLog.create!(user: user, event_type: :not_creating_salesforce_lead_for_student)
+        outputs.lead = nil
+        outputs.lead_saved = false
+        outputs.user = user
+        return
+      end
+
       # Only create a new lead if none exists
-      if lead.nil?
+      new_lead = lead.nil?
+      if new_lead
         lead = OpenStax::Salesforce::Remote::Lead.new(email: user.best_email_address_for_salesforce)
         SecurityLog.create!(
           user: user,
@@ -135,7 +147,7 @@ module Newflow
           SecurityLog.create!(
             user: user,
             event_type: :created_salesforce_lead,
-            event_data: { lead_id: lead.id.to_s }
+            event_data: { lead_id: lead.id.to_s, new_lead: new_lead }
           )
         else
           SecurityLog.create!(

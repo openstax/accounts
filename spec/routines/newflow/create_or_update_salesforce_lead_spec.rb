@@ -50,6 +50,8 @@ module Newflow
 
         expect(user.salesforce_lead_id).to eq('SF_LEAD_123')
         expect(SecurityLog.where(event_type: :creating_new_salesforce_lead).count).to eq(1)
+        log = SecurityLog.find_by(event_type: :created_salesforce_lead)
+        expect(log.event_data['new_lead']).to eq(true)
       end
     end
 
@@ -95,6 +97,20 @@ module Newflow
         expect(lead.verification_status).to eq(User::REJECTED_FACULTY)
       end
 
+      # A SheerID push queued before a switch to student can run after the switch
+      # deleted the lead; it must not recreate it.
+      it 'never creates a lead for a student who has none' do
+        student = FactoryBot.create(:user, role: User::STUDENT_ROLE, faculty_status: User::REJECTED_FACULTY)
+        allow(OpenStax::Salesforce::Remote::Lead).to receive(:find_by).and_return(nil)
+        expect(OpenStax::Salesforce::Remote::Lead).not_to receive(:new)
+
+        result = described_class.call(user: student)
+
+        expect(result.outputs.lead_saved).to eq(false)
+        expect(student.reload.salesforce_lead_id).to be_nil
+        expect(SecurityLog.where(event_type: :not_creating_salesforce_lead_for_student).count).to eq(1)
+      end
+
       it 'is never stamped with a faculty status it did not have' do
         student = FactoryBot.create(
           :user, role: User::STUDENT_ROLE, faculty_status: User::NO_FACULTY_INFO,
@@ -124,6 +140,7 @@ module Newflow
 
         expect(user.salesforce_lead_id).to eq('SF_LEAD_EXISTING')
         expect(SecurityLog.where(event_type: :salesforce_lead_found_by_uuid).count).to eq(1)
+        expect(SecurityLog.find_by(event_type: :created_salesforce_lead).event_data['new_lead']).to eq(false)
         expect(SecurityLog.where(event_type: :creating_new_salesforce_lead).count).to eq(0)
       end
 
