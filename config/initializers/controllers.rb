@@ -83,19 +83,17 @@ ActiveSupport.on_load(:action_controller_base) do
       I18n.locale = http_accept_language.compatible_language_from(I18n.available_locales)
     end
 
+    # Set whatever the visitor's consent choice: event-capture-api stores it with
+    # every event, and K12 research sessions send events without a cookie banner.
     def set_device_id
-      if analytics_consent?
-        cookies.delete(:oxdid, domain: :all) if device_id_invalid?
+      cookies.delete(:oxdid, domain: :all) if device_id_invalid?
 
-        cookies[:oxdid] ||= {
-          value: SecureRandom.uuid,
-          expires: 13.months.from_now,
-          domain: :all,
-          secure: Rails.env.production?
-        }
-      elsif cookies[:oxdid]
-        cookies.delete(:oxdid, domain: :all)
-      end
+      cookies[:oxdid] ||= {
+        value: SecureRandom.uuid,
+        expires: 13.months.from_now,
+        domain: :all,
+        secure: Rails.env.production?
+      }
     end
 
     def analytics_consent?
