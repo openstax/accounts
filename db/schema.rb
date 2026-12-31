@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema.define(version: 2026_12_27_000501) do
+ActiveRecord::Schema.define(version: 2026_12_27_000300) do
 
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
@@ -305,7 +305,6 @@ ActiveRecord::Schema.define(version: 2026_12_27_000501) do
     t.boolean "can_find_or_create_accounts", default: false, null: false
     t.boolean "can_message_users", default: false, null: false
     t.boolean "can_skip_oauth_screen", default: false, null: false
-    t.string "available_roles", default: [], null: false, array: true
     t.index ["owner_id", "owner_type"], name: "index_oauth_applications_on_owner_id_and_owner_type"
     t.index ["uid"], name: "index_oauth_applications_on_uid", unique: true
   end

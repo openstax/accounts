@@ -47,9 +47,15 @@ module Admin
       end
     end
 
-    # Checkboxes send an array of roles; apps without a role list send one comma-separated string.
+    # One entry per ticked box, plus the "Other role" box, which can hold several separated by commas.
     def admin_submitted_roles(roles)
       Array(roles).flat_map { |role| role.to_s.split(',') }.map(&:strip).reject(&:blank?).uniq
+    end
+
+    # { role => number of people who have it on this app }, most common first, so a typo ends up last.
+    def admin_app_role_counts(application)
+      @admin_app_role_counts ||= ApplicationUser.role_counts
+      @admin_app_role_counts.fetch(application.id, {})
     end
 
     def admin_tutor_user_info_url(application, user)

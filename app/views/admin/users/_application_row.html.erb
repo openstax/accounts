@@ -9,30 +9,19 @@
     <% end %>
   </th>
   <td>
-    <% if application.available_roles.any? %>
-      <% off_list = roles.reject { |role| application.available_role?(role) } %>
-      <fieldset class="application-user__roles">
-        <legend class="sr-only">Roles for <%= application.name %></legend>
-        <%# Keeps the roles key when every box is cleared. %>
-        <%= hidden_field_tag "#{field}[roles][]", '', id: nil %>
-        <% application.available_roles.each do |role| %>
-          <label>
-            <%= check_box_tag "#{field}[roles][]", role, roles.include?(role), id: nil %>
-            <%= role %>
-          </label>
-        <% end %>
-        <% off_list.each do |role| %>
-          <label class="text-warning">
-            <%= check_box_tag "#{field}[roles][]", role, true, id: nil %>
-            <%= role %> (not in this app's role list)
-          </label>
-        <% end %>
-      </fieldset>
-    <% else %>
-      <%= text_field_tag "#{field}[roles]", roles.join(', '), id: nil, class: 'form-control input-sm',
-                         placeholder: 'Separate roles with commas',
-                         aria: {label: "Roles for #{application.name}"} %>
-    <% end %>
+    <% role_counts = admin_app_role_counts(application) %>
+    <fieldset class="application-user__roles">
+      <legend class="sr-only">Roles for <%= application.name %></legend>
+      <% role_counts.each do |role, count| %>
+        <label>
+          <%= check_box_tag "#{field}[roles][]", role, roles.include?(role), id: nil %>
+          <%= role %> <span class="text-muted">(<%= count %>)</span>
+        </label>
+      <% end %>
+      <%= text_field_tag "#{field}[roles][]", (roles - role_counts.keys).join(', '), id: nil,
+                         class: 'form-control input-sm other-roles', placeholder: 'Other role',
+                         aria: {label: "Other role for #{application.name}"} %>
+    </fieldset>
   </td>
   <td class="application-user__actions">
     <button type="button" class="btn btn-default btn-sm remove-application" aria-label="Remove <%= application.name %>">Remove</button>

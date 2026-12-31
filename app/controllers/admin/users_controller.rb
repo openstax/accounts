@@ -212,7 +212,6 @@ module Admin
       @user.update! user_params
     end
 
-    # Checkboxes send an array of roles; apps without a role list send one comma-separated string.
     def update_application_users
       roles_before = @user.application_users.to_h { |au| [au.application_id, au.roles.dup] }
       changes = []
@@ -255,8 +254,7 @@ module Admin
       end
     end
 
-    # [application_user, roles] for one submitted app, or nil (with an alert) when it can't be
-    # saved.
+    # [application_user, roles] for one submitted app, or nil (with an alert) when there is no such app.
     def application_user_change(submitted)
       application = Doorkeeper::Application.find_by(id: submitted[:application_id].to_i)
       unless application
@@ -265,26 +263,8 @@ module Admin
       end
 
       existing = @user.application_users.to_a.find { |au| au.application_id == application.id }
-      roles = Array(submitted[:roles]).flat_map { |r| r.to_s.split(',') }
-                                      .map(&:strip).reject(&:blank?)
-      roles = allowed_roles(application, roles, existing&.roles || [])
-      roles && [existing || @user.application_users.new(application: application), roles]
-    end
-
-    # The roles, or nil (with an alert) when one isn't on the app's list. Matching is exact
-    # because Assignments and StaxPass compare roles case-sensitively: Admin is not admin.
-    # A role the user already holds stays allowed after it leaves the list.
-    def allowed_roles(application, roles, held_roles)
-      return roles.uniq if application.available_roles.empty?
-
-      unknown = roles.reject { |role| application.available_role?(role) || held_roles.include?(role) }
-      if unknown.any?
-        flash[:alert] = "#{application.name} has no role named #{unknown.join(', ')}. " \
-                        "Add it to the app's role list first."
-        return
-      end
-
-      roles.uniq
+      [existing || @user.application_users.new(application: application),
+       helpers.admin_submitted_roles(submitted[:roles])]
     end
   end
 end

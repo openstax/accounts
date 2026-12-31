@@ -30,7 +30,12 @@
     }
 
     $form.on('input change focusout', refreshSaveBar);
-    $form.on('submit', function() { submitting = true; });
+    $form.on('submit', function() {
+      // false also keeps rails-ujs from disabling the Save button.
+      if (!confirmNewRoles()) { return false; }
+      submitting = true;
+      return undefined;
+    });
 
     // Browsers restore typed values when you come back with the Back button.
     $(window).on('pageshow', function() {
@@ -50,8 +55,11 @@
       if (!window.confirm('Remove the linked Salesforce contact? This also saves any other changes you have made on this page.')) {
         return;
       }
-      $('#user_salesforce_contact_id').val('remove');
+      var $contactId = $('#user_salesforce_contact_id');
+      var typedId = $contactId.val();
+      $contactId.val('remove');
       $form.trigger('submit');
+      if (!submitting) { $contactId.val(typedId); }
     });
 
     var $consentFields = $('#consent-preferences-fields');
@@ -81,6 +89,30 @@
     var $applicationSelect = $('#add-application-select');
     var $addApplication = $('#add-application');
     var nextApplicationIndex = $applications.find('.application-user').length;
+
+    // "Content Manager", "content managers" and "content-managers" all come out the same.
+    function looseRole(role) {
+      return role.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/s$/, '');
+    }
+
+    // Apps match role names exactly, so a misspelled role saves fine and grants nothing.
+    function confirmNewRoles() {
+      var warnings = [];
+      $applications.find('.application-user').each(function() {
+        var $row = $(this);
+        var app = $row.find('.application-user__name').text();
+        var inUse = $row.find('input:checkbox').map(function() { return this.value; }).get();
+        $row.find('.other-roles').val().split(',').map($.trim).filter(Boolean).forEach(function(role) {
+          if (inUse.indexOf(role) !== -1) { return; }
+          var similar = inUse.filter(function(known) { return looseRole(known) === looseRole(role); });
+          warnings.push('Nobody has the role "' + role + '" on ' + app + ' yet.' +
+            (similar.length ? ' Did you mean "' + similar.join('" or "') + '"?' : ''));
+        });
+      });
+      return warnings.length === 0 || window.confirm(
+        warnings.join('\n') + '\n\nA role only works if the app uses exactly the same name. Save it anyway?'
+      );
+    }
 
     function refreshApplications() {
       var id = $applicationSelect.val();

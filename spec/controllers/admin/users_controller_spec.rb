@@ -298,12 +298,10 @@ describe Admin::UsersController, type: :controller do
       expect(application_user.reload.roles).to eq ['instructor', 'student']
     end
 
-    context 'when the app has a role list' do
+    context 'with the checkboxes and the other role box' do
       render_views
 
-      let(:application) do
-        FactoryBot.create :doorkeeper_application, available_roles: ['admin', 'Content Managers']
-      end
+      let(:application) { FactoryBot.create :doorkeeper_application }
 
       def submit_roles(roles)
         put :update, params: {
@@ -320,21 +318,24 @@ describe Admin::UsersController, type: :controller do
           .to eq ['Content Managers', 'admin']
       end
 
-      it 'refuses a role that differs from the list only in case' do
-        submit_roles ['Admin']
+      it 'saves a typed role nobody has yet, next to the ticked ones' do
+        submit_roles ['admin', 'Research, Fundraising']
 
-        expect(CGI.unescapeHTML(response.body)).to include 'has no role named Admin'
-        expect(user.application_users.find_by(application: application)).to be_nil
+        expect(user.application_users.find_by(application: application).roles)
+          .to eq ['admin', 'Research', 'Fundraising']
       end
 
-      it 'keeps a held role whose case differs from the list as it is, and flags it' do
-        application_user = FactoryBot.create :application_user,
-                                             application: application, user: user, roles: ['Admin']
-        get :edit, params: { id: user.id }
-        expect(CGI.unescapeHTML(response.body)).to include "Admin (not in this app's role list)"
+      it 'offers the roles in use on that app, and how many people have each' do
+        FactoryBot.create :application_user, application: application, roles: ['Editors']
+        FactoryBot.create :application_user, application: application, roles: %w[Editors Research]
+        FactoryBot.create :application_user, application: application, user: user, roles: ['Research']
+        FactoryBot.create :application_user, roles: ['elsewhere']
 
-        submit_roles ['Admin']
-        expect(application_user.reload.roles).to eq ['Admin']
+        get :edit, params: { id: user.id }
+
+        row = Nokogiri::HTML(response.body).at_css('#application-users-list .application-user')
+        expect(row.css('label').map { |label| label.text.squish }).to eq ['Editors (2)', 'Research (2)']
+        expect(row.css('input[checked]').pluck('value')).to eq ['Research']
       end
 
       it 'keeps both spellings when the user holds two that differ only in case' do
@@ -352,16 +353,6 @@ describe Admin::UsersController, type: :controller do
         submit_roles ['']
 
         expect(application_user.reload.roles).to eq []
-      end
-
-      it 'refuses a role that is not on the list and saves nothing' do
-        application_user = FactoryBot.create :application_user,
-                                             application: application, user: user, roles: ['admin']
-        submit_roles %w[admin Editors]
-
-        expect(response).to render_template(:edit)
-        expect(CGI.unescapeHTML(response.body)).to include 'has no role named Editors'
-        expect(application_user.reload.roles).to eq ['admin']
       end
 
       it "logs the role change in the user's own security log" do
@@ -390,13 +381,6 @@ describe Admin::UsersController, type: :controller do
         expect(SecurityLog.where(user: user, event_type: :user_updated_by_admin)).to be_empty
       end
 
-      it 'keeps a role the user already holds after it leaves the list' do
-        application_user = FactoryBot.create :application_user,
-                                             application: application, user: user, roles: ['Legacy']
-        submit_roles %w[Legacy admin]
-
-        expect(application_user.reload.roles).to eq %w[Legacy admin]
-      end
     end
   end
 
