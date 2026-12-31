@@ -35,7 +35,7 @@ module Admin
     def admin_user_application_rows(user)
       if params[:user].nil?
         return user.application_users.includes(:application).map do |app_user|
-          { application: app_user.application, roles: app_user.roles.join(', ') }
+          { application: app_user.application, roles: app_user.roles }
         end
       end
 
@@ -43,8 +43,19 @@ module Admin
       applications = Doorkeeper::Application.where(id: submitted.pluck('application_id')).index_by(&:id)
       submitted.filter_map do |row|
         application = applications[row['application_id'].to_i]
-        { application: application, roles: row['roles'] } if application
+        { application: application, roles: admin_submitted_roles(row['roles']) } if application
       end
+    end
+
+    # One entry per ticked box, plus the "Other role" box, which can hold several separated by commas.
+    def admin_submitted_roles(roles)
+      Array(roles).flat_map { |role| role.to_s.split(',') }.map(&:strip).reject(&:blank?).uniq
+    end
+
+    # { role => number of people who have it on this app }, most common first, so a typo ends up last.
+    def admin_app_role_counts(application)
+      @admin_app_role_counts ||= ApplicationUser.role_counts
+      @admin_app_role_counts.fetch(application.id, {})
     end
 
     def admin_tutor_user_info_url(application, user)

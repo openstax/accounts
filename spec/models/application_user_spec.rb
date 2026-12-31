@@ -43,4 +43,24 @@ describe ApplicationUser do
     end
   end
 
+
+  describe '.role_counts' do
+    let(:cms) { FactoryBot.create :doorkeeper_application }
+    let(:staxpass) { FactoryBot.create :doorkeeper_application }
+
+    it 'counts the people with each role, per app, most common role first' do
+      FactoryBot.create :application_user, application: cms, roles: ['Admin']
+      FactoryBot.create :application_user, application: cms, roles: %w[admin Editors]
+      FactoryBot.create :application_user, application: cms, roles: ['Editors', '']
+      FactoryBot.create :application_user, application: staxpass, roles: %w[admin admin]
+      FactoryBot.create :application_user, application: staxpass, roles: []
+
+      counts = described_class.role_counts
+
+      expect(counts[cms.id].first).to eq ['Editors', 2]
+      expect(counts).to eq(
+        cms.id => { 'Editors' => 2, 'Admin' => 1, 'admin' => 1 }, staxpass.id => { 'admin' => 1 }
+      )
+    end
+  end
 end
