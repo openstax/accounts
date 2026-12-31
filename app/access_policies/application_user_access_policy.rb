@@ -10,6 +10,8 @@ class ApplicationUserAccessPolicy
       return application_user.application == requestor
     when :search, :updates, :updated # Apps can only call read, search, updates and updated
       return true
+    when :read_all_roles
+      return requestor.can_read_application_roles?
     else
       return false
     end
